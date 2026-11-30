@@ -31,6 +31,8 @@ Shared notes for this team and its AI agents. Agents: read this at the start of 
   - L3: Redispatch allein → Blackout; + Umweg hält bis Phasenschieber; Abregeln nötig. Engpass Leipzig–München (Level-Override cap 1150).
   - L4: beide Reserven kurz vor der Gänsebratenspitze (~85 s) starten; nur eine → Blackout; zu früh → teuer.
 - Kosten-Skala: 1 s Spielzeit = 1 min Netzbetrieb (RULES.TIME_SCALE).
+- Etappe 3 (Feinschliff) begonnen: Level-Intros, Blackout-Abdunkeln, Sterne-Animation, kompaktes HUD. Sterne L2/L3 zählen auch Zeit über 100 % (sonst lohnt sich Fahren am Limit).
+- Nicht real auf Touch-Gerät getestet (nur Headless-Edge mit simulierten Pointer-Events).
 
 ## Currently working on
 - (person / agent: what, which files)

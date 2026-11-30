@@ -280,7 +280,10 @@ const LEVELS = [
       { t: 30, type: 'starkwind', mult: 1.75, ramp: 10, warn: 'Wetterdienst: Sturmtief im Anmarsch' },
     ],
     tips: [{ t: 1.5, id: 'kupferplatte', target: { node: 'STU' } }],
-    stars: [{ metric: 'cost', label: 'Kosten', unit: '€', thresholds: [160000, 300000] }],
+    stars: [
+      { metric: 'cost', label: 'Kosten', unit: '€', thresholds: [160000, 300000] },
+      { metric: 'overTime', label: 'Zeit über 100 %', unit: 's', thresholds: [8, 25] },
+    ],
   },
   {
     id: 3,
@@ -303,6 +306,7 @@ const LEVELS = [
     stars: [
       { metric: 'cost', label: 'Kosten', unit: '€', thresholds: [300000, 480000] },
       { metric: 'co2', label: 'CO₂', unit: 't', thresholds: [750, 1200] },
+      { metric: 'overTime', label: 'Zeit über 100 %', unit: 's', thresholds: [8, 25] },
     ],
   },
   {
@@ -1104,6 +1108,7 @@ function startLevel(idx) {
   flags = new Set();
   tipQueue.length = 0;
   hideTip();
+  clearTimeout(resultTimer);
   $('app').classList.remove('dark');
   buildMap(sim);
   resetInput();
@@ -1171,11 +1176,13 @@ function eventTarget(type) {
 }
 const fmtMetric = (v, unit) => unit === '€' ? fmtMoney(v) : unit === 't' ? fmtNum(v, 0) + ' t' : unit === 'MWh' ? fmtNum(v, 1) + ' MWh' : fmtNum(v, 1) + ' ' + unit;
 
+let resultTimer = null;
 function endLevel(won) {
   state = 'over';
   resetInput();
   $('banner').classList.remove('show');
-  if (!won) { $('app').classList.add('dark'); setTimeout(() => showResult(won), 1300); return; }
+  const thisSim = sim;
+  if (!won) { $('app').classList.add('dark'); resultTimer = setTimeout(() => { if (sim === thisSim && state === 'over') showResult(won); }, 1300); return; }
   showResult(won);
 }
 function showResult(won) {
