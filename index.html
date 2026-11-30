@@ -1,16 +1,1153 @@
 <!DOCTYPE html>
 <html lang="de">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Team Eris</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Netzleitwarte</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ink: #2a2723; --paper: #fbf6ea; --desk: #e6dcc3;
+  --red: #d23b2e; --green: #3b9a4c; --yellow: #e2b021; --blue: #2f6fb5; --grey: #9b978f; --orange: #e8862a;
+  --hand: 'Caveat', 'Segoe Print', 'Bradley Hand', cursive;
+  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.38 0 0 0 0 0.25 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body {
+  background: var(--noise), var(--desk);
+  font-family: var(--hand); color: var(--ink);
+  display: flex; align-items: center; justify-content: center;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+#app {
+  position: relative; display: flex; flex-direction: column;
+  width: min(100vw, calc(100vh * 9 / 16)); height: 100vh;
+  width: min(100vw, calc(100dvh * 9 / 16)); height: 100dvh;
+  background: var(--noise), radial-gradient(ellipse at 50% 40%, #fffdf6 0%, var(--paper) 60%, #f3ead4 100%);
+  overflow: hidden;
+}
+@media (min-width: 700px) and (min-height: 500px) {
+  #app { height: calc(100dvh - 32px); width: calc((100dvh - 32px) * 9 / 16); border-radius: 6px;
+    box-shadow: 0 2px 0 #d8ccb0, 0 12px 40px rgba(60, 45, 20, .25); }
+}
+/* ---------- HUD ---------- */
+#hud { padding: 6px 10px 2px; border-bottom: 2px solid rgba(42,39,35,.25); }
+.row1 { display: flex; align-items: baseline; gap: 8px; }
+#title { font-size: 26px; margin: 0; font-weight: 700; cursor: pointer; white-space: nowrap; }
+#lvlname { flex: 1; font-size: 20px; opacity: .75; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#timer { font-size: 22px; font-weight: 700; }
+.row2 { display: flex; gap: 4px; align-items: center; justify-content: space-between; margin-top: 2px; }
+.chip { display: flex; align-items: center; gap: 2px; font-size: 18px; white-space: nowrap; padding: 0 4px; border-radius: 10px; }
+.chip b { font-weight: 700; font-size: 20px; }
+.chip svg { width: 26px; height: 26px; overflow: visible; }
+#c-freq svg { width: 40px; height: 24px; }
+.pulse-html { animation: pulseHtml 1s ease-in-out infinite; }
+@keyframes pulseHtml { 0%,100% { box-shadow: 0 0 0 0 rgba(210,59,46,.0); background: transparent; } 50% { box-shadow: 0 0 0 4px rgba(210,59,46,.35); background: rgba(210,59,46,.12); } }
+/* ---------- Karte ---------- */
+#mapwrap { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+#map { width: 100%; height: 100%; display: block; touch-action: none; font-family: var(--hand); }
+#map text { font-family: var(--hand); }
+.shake { animation: shake .35s linear; }
+@keyframes shake { 20% { transform: translate(-3px, 1px); } 40% { transform: translate(3px, -1px); } 60% { transform: translate(-2px, 0); } 80% { transform: translate(2px, 1px); } }
+#banner { position: absolute; left: 50%; top: 6px; transform: translate(-50%, -140%); transition: transform .35s;
+  background: #fff8e2; border: 2px solid var(--ink); padding: 4px 12px; font-size: 20px; max-width: 92%; text-align: center;
+  border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; box-shadow: 2px 3px 0 rgba(42,39,35,.2); pointer-events: none; opacity: 0; }
+#banner.show { transform: translate(-50%, 0); opacity: 1; }
+#toast { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); opacity: 0; transition: opacity .25s;
+  background: var(--ink); color: var(--paper); padding: 4px 12px; font-size: 19px; border-radius: 12px; pointer-events: none; white-space: nowrap; }
+#toast.show { opacity: .92; }
+#debug { position: absolute; left: 4px; bottom: 4px; font: 11px/1.25 ui-monospace, Consolas, monospace; background: rgba(255,255,255,.85);
+  padding: 4px 6px; border: 1px solid #999; pointer-events: none; display: none; white-space: pre; }
+body.debug #debug { display: block; }
+.dbg { display: none; }
+body.debug .dbg { display: inline; }
+/* ---------- Leiste unten ---------- */
+#bar { display: flex; gap: 8px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); border-top: 2px solid rgba(42,39,35,.25); }
+button { font-family: var(--hand); font-size: 22px; color: var(--ink); background: #fffdf5; min-height: 44px; min-width: 44px; padding: 2px 12px;
+  border: 2px solid var(--ink); border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; cursor: pointer; box-shadow: 2px 2px 0 rgba(42,39,35,.25); }
+button:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 rgba(42,39,35,.25); }
+button:disabled { opacity: .4; cursor: default; }
+#bar button { flex: 1; padding: 2px 4px; font-size: 20px; white-space: nowrap; }
+button.primary { background: #e7f3e4; font-weight: 700; }
+/* ---------- Overlays ---------- */
+#overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 14px;
+  background: rgba(251,246,234,.82); z-index: 20; }
+#overlay.show { display: flex; }
+.card { background: var(--noise), #fffdf5; border: 2.5px solid var(--ink); padding: 16px 18px; width: 100%; max-height: 100%; overflow: auto;
+  border-radius: 12px 255px 15px 225px / 225px 15px 255px 15px; box-shadow: 3px 4px 0 rgba(42,39,35,.22); text-align: center; }
+.card h2 { font-size: 40px; margin: 0 0 2px; line-height: 1; }
+.card h3 { font-size: 26px; margin: 10px 0 4px; }
+.card p { font-size: 22px; margin: 6px 0; line-height: 1.15; }
+.card .sub { font-size: 21px; opacity: .7; }
+.card .btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+.levels { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.lvl { display: flex; align-items: center; gap: 10px; text-align: left; padding: 6px 12px; font-size: 24px; width: 100%; }
+.lvl .n { font-size: 34px; font-weight: 700; width: 30px; }
+.lvl .nm { flex: 1; }
+.lvl .st { font-size: 24px; color: #c9971c; letter-spacing: 1px; }
+.stars { font-size: 56px; color: #d9a521; letter-spacing: 6px; line-height: 1.1; }
+.stars .off { color: #d8d0bd; }
+.stats { font-size: 22px; display: grid; grid-template-columns: auto auto; gap: 2px 14px; justify-content: center; margin: 8px 0; text-align: left; }
+.book { text-align: left; }
+.book .entry { border-top: 1.5px dashed rgba(42,39,35,.35); padding: 6px 0; }
+.book .entry b { font-size: 24px; }
+.book .entry p { font-size: 20px; margin: 2px 0; }
+.hero { width: 100%; max-width: 260px; }
+/* ---------- Pop-out (Tutorial) ---------- */
+#tip { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 30; display: none;
+  background: var(--noise), #fffdf5; border: 2.5px solid var(--ink); padding: 10px 14px 12px;
+  border-radius: 225px 15px 255px 15px / 15px 255px 15px 225px; box-shadow: 3px 4px 0 rgba(42,39,35,.25); }
+#tip.show { display: block; animation: tipIn .3s ease-out; }
+#tip.bubble { position: fixed; left: auto; right: auto; bottom: auto; width: 300px; }
+#tip.bubble::before { content: ''; position: absolute; left: -16px; top: var(--arrow, 30px); border: 8px solid transparent; border-right-color: var(--ink); }
+@keyframes tipIn { from { transform: translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
+#tip h4 { margin: 0; font-size: 28px; }
+#tip p { margin: 4px 0; font-size: 22px; line-height: 1.15; }
+#tip .how { font-weight: 700; color: var(--blue); }
+#tip .btns { text-align: right; margin-top: 6px; }
+/* ---------- SVG-Animationen ---------- */
+.pulse-ring { fill: none; stroke: var(--red); stroke-width: .8; transform-box: fill-box; transform-origin: center; animation: ring 1.1s ease-out infinite; }
+@keyframes ring { from { transform: scale(.6); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+.smoke-puff { animation: puff 2.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes puff { from { transform: translate(0, 0) scale(.5); opacity: .7; } to { transform: translate(2px, -6px) scale(1.6); opacity: 0; } }
+.blink { animation: blink .6s step-end infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+</style>
 </head>
 <body>
-  <canvas id="game" width="800" height="600"></canvas>
-  <p class="hint">Arrow keys to move. <a href="https://mariofuest.github.io/krea-vibe/">All games</a></p>
+<div id="app">
+  <header id="hud">
+    <div class="row1">
+      <h1 id="title">Netzleitwarte</h1>
+      <span id="lvlname"></span>
+      <span id="timer">0:00</span>
+    </div>
+    <div class="row2">
+      <div class="chip" id="c-cost">💶 <b id="v-cost">0 €</b></div>
+      <div class="chip" id="c-co2">🏭 <b id="v-co2">0 t</b></div>
+      <div class="chip" id="c-lol">
+        <svg viewBox="-12 -12 24 24"><circle r="9" fill="none" stroke="#d8d0bd" stroke-width="3"/>
+          <circle id="lol-ring" r="9" fill="none" stroke="var(--red)" stroke-width="3" stroke-dasharray="0 57" transform="rotate(-90)"/>
+          <text y="4.5" text-anchor="middle" font-size="13">⚡</text></svg>
+        <b id="v-lol">0,0 MWh</b>
+      </div>
+      <div class="chip" id="c-freq">
+        <svg viewBox="-20 -16 40 20"><path d="M-16 0 A16 16 0 0 1 16 0" fill="none" stroke="#d8d0bd" stroke-width="3"/>
+          <path d="M-3 -15.7 A16 16 0 0 1 3 -15.7" fill="none" stroke="var(--green)" stroke-width="3"/>
+          <line id="freq-needle" x1="0" y1="0" x2="0" y2="-14" stroke="var(--ink)" stroke-width="1.8" stroke-linecap="round"/>
+          <circle r="2" fill="var(--ink)"/></svg>
+        <b id="v-freq">50,00</b>
+      </div>
+    </div>
+  </header>
+  <div id="mapwrap">
+    <svg id="map" viewBox="0 0 100 160" preserveAspectRatio="xMidYMid meet"></svg>
+    <div id="banner"></div>
+    <div id="toast"></div>
+    <div id="debug"></div>
+  </div>
+  <footer id="bar">
+    <button id="b-menu">☰ Menü</button>
+    <button id="b-pause">⏸ Pause</button>
+    <button id="b-book">📖 Handbuch</button>
+  </footer>
+  <div id="overlay"></div>
+  <div id="tip"></div>
+</div>
 
-  <!-- Open with Live Server. Load order matters: libraries and helpers first, main.js last. -->
-  <script src="js/main.js"></script>
+<script>
+'use strict';
+// === CORE START ===
+// =====================================================================
+//  NETZDATEN  (hier tunen)
+// =====================================================================
+// Positionen in der Karte (viewBox 100 x 160, Norden oben)
+const NODES = {
+  NSW:  { name: 'Nordsee-Wind',     x: 12, y: 15 },
+  HH:   { name: 'Hamburg',          x: 46, y: 30 },
+  HAN:  { name: 'Hannover',         x: 40, y: 53 },
+  RUH:  { name: 'Rhein-Ruhr',       x: 15, y: 72 },
+  LEI:  { name: 'Leipzig',          x: 70, y: 74 },
+  FRA:  { name: 'Frankfurt',        x: 31, y: 98 },
+  STU:  { name: 'Stuttgart',        x: 36, y: 125 },
+  MUC:  { name: 'München',          x: 63, y: 136 },
+  PLCZ: { name: 'PL / CZ',          x: 91, y: 108, foreign: true },
+};
+const NODE_IDS = Object.keys(NODES);
+
+// x = Reaktanz (relativ), cap = Kapazität in MW
+const LINES = [
+  { id: 'NSW-HH',   a: 'NSW', b: 'HH',   x: 1.0, cap: 2600 },
+  { id: 'HH-HAN',   a: 'HH',  b: 'HAN',  x: 1.6, cap: 1850 },
+  { id: 'HH-LEI',   a: 'HH',  b: 'LEI',  x: 0.7, cap: 1300 },
+  { id: 'HAN-RUH',  a: 'HAN', b: 'RUH',  x: 0.8, cap: 500 },
+  { id: 'HAN-FRA',  a: 'HAN', b: 'FRA',  x: 1.6, cap: 2000 },
+  { id: 'HAN-LEI',  a: 'HAN', b: 'LEI',  x: 1.3, cap: 550 },
+  { id: 'LEI-FRA',  a: 'LEI', b: 'FRA',  x: 2.6, cap: 2200 },
+  { id: 'LEI-MUC',  a: 'LEI', b: 'MUC',  x: 1.4, cap: 1750 },
+  { id: 'RUH-FRA',  a: 'RUH', b: 'FRA',  x: 0.8, cap: 1750 },
+  { id: 'FRA-STU',  a: 'FRA', b: 'STU',  x: 2.6, cap: 1650 },
+  { id: 'STU-MUC',  a: 'STU', b: 'MUC',  x: 0.6, cap: 1450 },
+  { id: 'LEI-PLCZ', a: 'LEI', b: 'PLCZ', x: 2.2, cap: 800 },
+  { id: 'PLCZ-MUC', a: 'PLCZ',b: 'MUC',  x: 2.2, cap: 800 },
+];
+
+// Kosten in €/MWh, CO2 in t/MWh (Merit Order: billig zuerst)
+const GEN_TYPES = {
+  wind:    { label: 'Wind',        cost: 0,   co2: 0,    color: '#2f6fb5' },
+  lignite: { label: 'Braunkohle',  cost: 20,  co2: 1.1,  color: '#9a5a2a' },
+  coal:    { label: 'Steinkohle',  cost: 40,  co2: 0.85, color: '#c0661c' },
+  gas:     { label: 'Gas',         cost: 80,  co2: 0.37, color: '#e8862a' },
+  reserve: { label: 'Reserve-Gas', cost: 300, co2: 0.6,  color: '#d9541e' },
+};
+
+const GENS = [
+  { id: 'NSW-wind', node: 'NSW', type: 'wind',    pmax: 1800 },
+  { id: 'HH-wind',  node: 'HH',  type: 'wind',    pmax: 900 },
+  { id: 'HH-coal',  node: 'HH',  type: 'coal',    pmax: 600 },
+  { id: 'RUH-coal', node: 'RUH', type: 'coal',    pmax: 1600 },
+  { id: 'LEI-lig',  node: 'LEI', type: 'lignite', pmax: 1400 },
+  { id: 'FRA-gas',  node: 'FRA', type: 'gas',     pmax: 300 },
+  { id: 'STU-gas',  node: 'STU', type: 'gas',     pmax: 1100 },
+  { id: 'MUC-gas',  node: 'MUC', type: 'gas',     pmax: 1100 },
+];
+
+// Grundlast in MW
+const LOADS = { HH: 500, HAN: 600, RUH: 1300, LEI: 500, FRA: 1000, STU: 1000, MUC: 1100 };
+
+// =====================================================================
+//  LEVELS  (hier tunen)
+// =====================================================================
+const LEVELS = [
+  {
+    id: 1,
+    name: 'Erste Schicht',
+    duration: 150,                              // Sekunden
+    actions: ['toggle'],
+    off: ['LEI-FRA', 'HH-LEI', 'HAN-LEI'],      // grau: "nach Wartung"
+    hidden: ['LEI-PLCZ', 'PLCZ-MUC'],           // Umweg gibt's erst später
+    locked: ['NSW-HH'],                         // nicht schaltbar
+    wind: [[0, 0.5], [60, 0.66], [150, 0.7]],   // Windfaktor über die Zeit
+    load: [[0, 0.9], [90, 1.04], [150, 1.1]],   // Lastfaktor über die Zeit
+    events: [
+      { t: 90, type: 'wind', mult: 1.4, ramp: 12, tip: 'twist', tipDelay: 7,
+        warn: 'Wetterdienst: Der Wind im Norden frischt auf' },
+    ],
+    tips: [{ t: 1.5, id: 'engpass' }],
+    stars: { metric: 'overTime', label: 'Zeit über 100 %', unit: 's', thresholds: [3, 15] },
+  },
+];
+// Platzhalter für Etappe 2
+const PLANNED = [
+  { id: 2, name: 'Frische Brise' },
+  { id: 3, name: 'Der Umweg' },
+  { id: 4, name: 'Heiligabend' },
+];
+
+// =====================================================================
+//  PHYSIK: Markt (Kupferplatte) + DC-Lastfluss
+// =====================================================================
+function interp(curve, t) {
+  if (t <= curve[0][0]) return curve[0][1];
+  for (let i = 1; i < curve.length; i++) {
+    if (t <= curve[i][0]) {
+      const [t0, v0] = curve[i - 1], [t1, v1] = curve[i];
+      return v0 + (v1 - v0) * (t - t0) / (t1 - t0);
+    }
+  }
+  return curve[curve.length - 1][1];
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function createSim(level) {
+  return {
+    t: 0, level,
+    lines: LINES.map(l => ({
+      ...l,
+      status: level.off.includes(l.id) || (level.hidden || []).includes(l.id) ? 'off' : 'on',
+      hidden: (level.hidden || []).includes(l.id),
+      locked: (level.locked || []).includes(l.id) || (level.hidden || []).includes(l.id),
+      flow: 0, ratio: 0, overT: 0, coolT: 0,
+    })),
+    gens: GENS.map(g => ({ ...g, out: 0, avail: 0, curtail: 0, rd: 0 })),
+    nodeLoad: {}, nodeServed: {}, nodeGen: {},
+    windF: 1, cost: 0, co2: 0, lolMW: 0, lolMWh: 0, lolT: 0, overTime: 0,
+    islands: [], freq: 50, blackout: false, done: false,
+  };
+}
+
+// Wirkung aller Events zum Zeitpunkt t
+function eventEffects(sim) {
+  const eff = { windMult: 1, addLoad: {} };
+  for (const ev of sim.level.events || []) {
+    if (sim.t < ev.t) continue;
+    const ramp = ev.ramp || 10;
+    let e = clamp((sim.t - ev.t) / ramp, 0, 1);
+    if (ev.dur != null && sim.t > ev.t + ev.dur) e = clamp(1 - (sim.t - ev.t - ev.dur) / ramp, 0, 1);
+    if (ev.type === 'starkwind' || ev.type === 'dunkelflaute' || ev.type === 'wind') {
+      const mult = ev.mult ?? (ev.type === 'starkwind' ? 1.6 : 0.05);
+      eff.windMult *= 1 + (mult - 1) * e;
+    }
+    if (ev.add) for (const n in ev.add) eff.addLoad[n] = (eff.addLoad[n] || 0) + ev.add[n] * e;
+  }
+  return eff;
+}
+
+function findIslands(sim) {
+  const parent = {};
+  NODE_IDS.forEach(n => parent[n] = n);
+  const find = n => parent[n] === n ? n : (parent[n] = find(parent[n]));
+  for (const l of sim.lines) if (l.status === 'on') parent[find(l.a)] = find(l.b);
+  const groups = {};
+  for (const n of NODE_IDS) (groups[find(n)] ||= []).push(n);
+  return Object.values(groups);
+}
+
+function gauss(A, b) {
+  const n = b.length;
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]];
+    const d = A[c][c] || 1e-12;
+    for (let r = c + 1; r < n; r++) {
+      const f = A[r][c] / d;
+      if (!f) continue;
+      for (let k = c; k < n; k++) A[r][k] -= f * A[c][k];
+      b[r] -= f * b[c];
+    }
+  }
+  const x = new Array(n).fill(0);
+  for (let r = n - 1; r >= 0; r--) {
+    let s = b[r];
+    for (let k = r + 1; k < n; k++) s -= A[r][k] * x[k];
+    x[r] = s / (A[r][r] || 1e-12);
+  }
+  return x;
+}
+
+// Markt + Lastfluss für den aktuellen Zustand
+function solve(sim) {
+  const eff = eventEffects(sim);
+  const lv = sim.level;
+  sim.windF = interp(lv.wind, sim.t) * eff.windMult * (1 + 0.025 * Math.sin(sim.t * 0.9) + 0.015 * Math.sin(sim.t * 2.3));
+  const lf = interp(lv.load, sim.t);
+  for (const n of NODE_IDS) {
+    sim.nodeLoad[n] = (LOADS[n] || 0) * lf * (1 + 0.01 * Math.sin(sim.t * 0.5 + n.length)) + (eff.addLoad[n] || 0);
+  }
+  for (const g of sim.gens) {
+    g.avail = g.type === 'wind' ? g.pmax * clamp(sim.windF, 0, 1.2) * (1 - g.curtail) : g.pmax;
+  }
+  const islands = findIslands(sim);
+  sim.islands = islands;
+  const theta = {};
+  sim.lolMW = 0;
+  for (const isl of islands) {
+    const set = new Set(isl);
+    const gens = sim.gens.filter(g => set.has(g.node));
+    const L = isl.reduce((s, n) => s + sim.nodeLoad[n], 0);
+    // Merit Order je Insel ("Kupferplatte"): Gruppen gleicher Kosten anteilig füllen
+    let rest = L;
+    const byCost = {};
+    gens.forEach(g => (byCost[GEN_TYPES[g.type].cost] ||= []).push(g));
+    for (const c of Object.keys(byCost).map(Number).sort((a, b) => a - b)) {
+      const grp = byCost[c];
+      const av = grp.reduce((s, g) => s + g.avail, 0);
+      const take = Math.min(rest, av);
+      grp.forEach(g => g.out = av > 0 ? g.avail * take / av : 0);
+      rest -= take;
+    }
+    const deficit = Math.max(0, rest);
+    sim.lolMW += deficit;
+    const served = L > 0 ? (L - deficit) / L : 1;
+    const P = {};
+    for (const n of isl) { P[n] = -sim.nodeLoad[n] * served; sim.nodeServed[n] = sim.nodeLoad[n] * served; sim.nodeGen[n] = 0; }
+    for (const g of gens) { P[g.node] += g.out; sim.nodeGen[g.node] += g.out; }
+    // DC-Lastfluss: B * theta = P, Referenzknoten = erster Knoten der Insel
+    const ref = isl[0], others = isl.slice(1);
+    theta[ref] = 0;
+    if (others.length) {
+      const idx = {}; others.forEach((n, i) => idx[n] = i);
+      const B = others.map(() => new Array(others.length).fill(0));
+      for (const l of sim.lines) {
+        if (l.status !== 'on' || !set.has(l.a)) continue;
+        const y = 1 / l.x, i = idx[l.a], j = idx[l.b];
+        if (i != null) B[i][i] += y;
+        if (j != null) B[j][j] += y;
+        if (i != null && j != null) { B[i][j] -= y; B[j][i] -= y; }
+      }
+      const th = gauss(B, others.map(n => P[n]));
+      others.forEach((n, i) => theta[n] = th[i]);
+    }
+  }
+  for (const l of sim.lines) {
+    l.flow = l.status === 'on' ? (theta[l.a] - theta[l.b]) / l.x : 0;
+    l.ratio = Math.abs(l.flow) / l.cap;
+  }
+  const totalLoad = NODE_IDS.reduce((s, n) => s + sim.nodeLoad[n], 0);
+  sim.freq = 50 - clamp(sim.lolMW / totalLoad * 6, 0, 1.5);
+}
+
+const TICK = 0.1, OVERLOAD_FAIL_S = 5, SPARK_S = 3, COOLDOWN_S = 10, LOL_MAX_S = 3;
+
+// Ein Simulationsschritt; gibt Ereignisse zurück
+function step(sim, dt) {
+  const happened = [];
+  sim.t += dt;
+  solve(sim);
+  let anyOver = false;
+  for (const l of sim.lines) {
+    if (l.status === 'on') {
+      if (l.ratio > 1) { l.overT += dt; anyOver = true; }
+      else l.overT = Math.max(0, l.overT - dt * 1.5);
+      if (l.overT >= OVERLOAD_FAIL_S) {
+        l.status = 'failed'; l.coolT = COOLDOWN_S; l.overT = 0; l.flow = 0; l.ratio = 0;
+        happened.push({ type: 'fail', line: l.id });
+      }
+    } else if (l.status === 'failed') {
+      l.coolT = Math.max(0, l.coolT - dt);
+    }
+  }
+  if (anyOver) sim.overTime += dt;
+  if (happened.length) solve(sim);
+  if (sim.lolMW > 1) {
+    sim.lolT += dt;
+    sim.lolMWh += sim.lolMW * dt / 3600;
+    if (sim.lolT >= LOL_MAX_S) { sim.blackout = true; happened.push({ type: 'blackout' }); }
+  } else sim.lolT = Math.max(0, sim.lolT - dt * 2);
+  // Kosten/CO2 entstehen erst durch Spieleraktionen (Etappe 2: Redispatch, Abregeln, Reserve)
+  if (sim.t >= sim.level.duration && !sim.blackout) { sim.done = true; happened.push({ type: 'done' }); }
+  return happened;
+}
+// === CORE END ===
+
+// =====================================================================
+//  TEXTE (Pop-outs / Handbuch)
+// =====================================================================
+const TIPS = {
+  engpass:     { title: 'Der Engpass', text: 'Im Norden weht der Wind, im Süden stehen die Fabriken. Dazwischen: ein paar Leitungen, die das nicht so geplant hatten.',
+                 how: 'Grün = alles gut, rot = zu voll. Halte alle Leitungen unter 100 %.' },
+  zuschalten:  { title: 'Leitung zuschalten', text: 'Mehr Wege, weniger Stau. Funktioniert auf der Autobahn nur theoretisch, im Stromnetz manchmal sogar praktisch.',
+                 how: 'Tippe auf eine graue Leitung, um sie zuzuschalten. Nochmal tippen schaltet sie wieder ab.' },
+  twist:       { title: 'Strom hat keinen Plan', text: 'Strom fragt nicht nach dem Weg. Er nimmt alle gleichzeitig – auch die, die gerade schon voll sind.',
+                 how: 'Probier Kombinationen. Manchmal hilft es, eine Leitung abzuschalten.' },
+  ausfall:     { title: 'Leitungsausfall', text: 'Eine überlastete Leitung schaltet sich selbst ab, bevor sie durchhängt. Ihre Last verschwindet aber nicht – sie zieht nur um.',
+                 how: 'Nach 10 s Abkühlen kannst du sie per Tipp wieder zuschalten.' },
+  lol:         { title: 'Strom fehlt!', text: 'Wenn Strom fehlt, sinkt die Frequenz. Ein paar Sekunden hält das Netz das aus. Danach wird\'s dunkel.',
+                 how: 'Verbinde abgeschnittene Städte schnell wieder mit dem Netz.' },
+  kupferplatte:{ title: 'Die Kupferplatte', text: 'Der Strommarkt tut so, als wäre Deutschland eine Kupferplatte. Dein Job ist es, ihm hinterherzuräumen.' },
+  redispatch:  { title: 'Strom verschieben', text: 'Das nennt sich Redispatch: Oben runter, unten rauf. Kostet Geld, weil beide Kraftwerke gerne gefragt worden wären.' },
+  starkwind:   { title: 'Starkwind', text: 'Gute Nachricht: viel Ökostrom. Schlechte Nachricht: am falschen Ende des Landes.' },
+  abregeln:    { title: 'Wind abregeln', text: 'Der sauberste Strom ist der, den man nicht abschalten muss. Manchmal muss man trotzdem. Den Ersatz liefert dann Gas – das merkt die CO₂-Bilanz.' },
+  umweg:       { title: 'Umweg PL/CZ', text: 'Strom kennt keine Grenzen. Ein Teil fließt einfach durch Polen und Tschechien nach Bayern. Bequem – für uns.' },
+  phasenschieber: { title: 'Phasenschieber', text: 'Die Nachbarn haben ihre Leitungen für ihren eigenen Strom gebaut. Jetzt haben sie Phasenschieber eingeschaltet: im Grunde ein sehr teures „Bitte nicht betreten“-Schild.' },
+  dunkelflaute:{ title: 'Dunkelflaute', text: 'Kein Wind, keine Sonne. Deutschland hat dafür ein schönes Wort, aber leider keinen Strom.' },
+  gaensebraten:{ title: 'Gänsebratenspitze', text: 'Weihnachten, 11 Uhr: Millionen Backöfen heizen gleichzeitig vor. Das Netz ist der einzige Gast, der beim Festessen nicht entspannt ist.' },
+  reserve:     { title: 'Reserve-Gas', text: 'Alte Kraftwerke, die eigentlich in Rente sind. Teuer, dreckig, langsam beim Aufstehen – aber da, wenn\'s brennt.' },
+};
+const COMMENTS = {
+  3: 'Saubere Schicht. Die Leitungen haben nicht mal geschwitzt.',
+  2: 'Ein bisschen rot, aber das Licht blieb an. Das zählt.',
+  1: 'Überlebt. Die Leitungen schreiben gerade eine Beschwerde.',
+  0: 'Blackout. Irgendwo sucht jemand gerade eine Taschenlampe.',
+};
+
+// =====================================================================
+//  SPEICHER
+// =====================================================================
+const SAVE_KEY = 'netzleitwarte.v1';
+function loadSave() {
+  try { return Object.assign({ unlocked: 1, stars: {}, seen: [] }, JSON.parse(localStorage.getItem(SAVE_KEY)) || {}); }
+  catch (e) { return { unlocked: 1, stars: {}, seen: [] }; }
+}
+const save = loadSave();
+function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* egal */ } }
+
+// =====================================================================
+//  RENDERING (SVG)
+// =====================================================================
+const NS = 'http://www.w3.org/2000/svg';
+const $ = id => document.getElementById(id);
+const svg = $('map');
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function hash(str) { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; }
+const lerp = (a, b, t) => a + (b - a) * t;
+function mixColor(c1, c2, t) {
+  const p = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const a = p(c1), b = p(c2);
+  return '#' + a.map((v, i) => Math.round(lerp(v, b[i], t)).toString(16).padStart(2, '0')).join('');
+}
+function loadColor(r) {
+  if (r < 0.7) return '#3b9a4c';
+  if (r < 0.9) return mixColor('#3b9a4c', '#e2b021', (r - 0.7) / 0.2);
+  if (r < 1.0) return mixColor('#e2b021', '#d23b2e', (r - 0.9) / 0.1);
+  return '#d23b2e';
+}
+
+// Handgezeichnete Polylinie aus Punkten (leichtes Zittern, geglättet)
+function sketchPath(pts, jitter = 0.5, seed = 'x', closed = false) {
+  let s = hash(seed) * 1000;
+  const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280 - 0.5; };
+  const p = pts.map(([x, y]) => [x + rnd() * jitter, y + rnd() * jitter]);
+  let d = `M${p[0][0].toFixed(2)} ${p[0][1].toFixed(2)}`;
+  for (let i = 1; i < p.length; i++) {
+    const [x0, y0] = p[i - 1], [x1, y1] = p[i];
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    d += ` Q${x0.toFixed(2)} ${y0.toFixed(2)} ${mx.toFixed(2)} ${my.toFixed(2)}`;
+  }
+  const last = p[p.length - 1];
+  d += ` L${last[0].toFixed(2)} ${last[1].toFixed(2)}`;
+  if (closed) d += ' Z';
+  return d;
+}
+
+const DECOR = {
+  // Stilisierte Deutschland-Umrisslinie
+  germany: [[14,33],[22,28],[32,23],[30,14],[31,4],[38,4],[44,6],[48,11],[54,14],[54,21],[60,19],[66,17],[74,16],[82,18],[88,21],[88,28],
+    [89,36],[92,46],[92,52],[90,60],[93,70],[93,80],[95,83],[88,84],[82,86],[75,90],[66,94],[67,100],[70,107],[76,113],[84,123],[81,129],
+    [77,132],[76,140],[76,146],[70,143],[67,144],[60,147],[54,150],[47,152],[40,146],[31,144],[24,146],[20,146],[22,138],[22,129],
+    [26,119],[20,118],[14,117],[8,109],[6,102],[5,95],[4,88],[4,84],[6,77],[5,70],[9,66],[12,62],[13,57],[14,53],[13,45],[16,37],[14,33]],
+  rivers: {
+    Rhein: [[20,146],[21,138],[22,129],[25,120],[27,108],[28,100],[24,96],[20,93],[17,87],[14,82],[12,76],[12,70],[8,66],[4,63]],
+    Elbe:  [[89,82],[84,79],[78,74],[72,68],[66,62],[61,58],[57,50],[53,42],[49,35],[45,30],[38,26],[31,22]],
+    Donau: [[30,140],[36,137],[45,131],[52,127],[58,124],[66,119],[72,121],[77,125],[81,129],[86,131]],
+  },
+  subs: [[24,40],[56,40],[28,62],[58,60],[50,86],[17,96],[44,108],[22,110],[52,116],[80,96],[46,146],[76,30],[84,58],[26,84],[58,100]],
+  subLinks: [[0,'HH'],[0,'RUH'],[1,'HH'],[1,'LEI'],[2,'HAN'],[2,'RUH'],[3,'HAN'],[3,'LEI'],[4,'FRA'],[4,'LEI'],[5,'FRA'],[5,'RUH'],[6,'FRA'],[6,'STU'],
+    [7,'STU'],[8,'STU'],[8,'MUC'],[9,'LEI'],[10,'MUC'],[10,'STU'],[11,'HH'],[12,'LEI'],[13,'RUH'],[13,'FRA'],[14,4],[14,'MUC'],[2,13],[11,1],[12,9]],
+};
+
+// Icons pro Knoten: [Art, dx, dy]; Label: [dx, dy, anchor]
+const NODE_ART = {
+  NSW:  { icons: [['wind', -6, -1], ['wind', 0, -3], ['wind', 6, -1]], label: [0, 7.5, 'middle'] },
+  HH:   { icons: [['wind', -6, -2], ['coal', 6, -2], ['houses', 7, 5]], label: [-5, 5.5, 'end'] },
+  HAN:  { icons: [['houses', -7, 1]], label: [-3, -3.5, 'end'] },
+  RUH:  { icons: [['coal', -4, -3], ['factory', 6, -1], ['houses', -2, 8]], label: [0, 13.5, 'middle'] },
+  LEI:  { icons: [['lignite', 6, -2], ['houses', 6, 5]], label: [4, 11, 'start'] },
+  FRA:  { icons: [['gas', -6, -2], ['factory', -9, 5]], label: [-3, 10, 'end'] },
+  STU:  { icons: [['gas', -6, -2], ['factory', -8, 5]], label: [0, 10, 'middle'] },
+  MUC:  { icons: [['gas', 7, -2], ['factory', 8, 5]], label: [0, 9, 'middle'] },
+  PLCZ: { icons: [], label: [0, 7, 'middle'] },
+};
+
+let view = null;   // Referenzen auf SVG-Elemente der aktuellen Partie
+
+function buildDefs() {
+  const defs = el('defs', {}, svg);
+  const f = el('filter', { id: 'wobble', x: '-5%', y: '-5%', width: '110%', height: '110%' }, defs);
+  el('feTurbulence', { type: 'fractalNoise', baseFrequency: '0.08', numOctaves: '2', seed: '3', result: 'n' }, f);
+  el('feDisplacementMap', { in: 'SourceGraphic', in2: 'n', scale: '1.2', xChannelSelector: 'R', yChannelSelector: 'G' }, f);
+  const g = el('filter', { id: 'glow', x: '-20%', y: '-20%', width: '140%', height: '140%' }, defs);
+  el('feGaussianBlur', { stdDeviation: '1.1' }, g);
+  const m = el('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: '8', refY: '5', markerWidth: '5', markerHeight: '5', orient: 'auto-start-reverse' }, defs);
+  el('path', { d: 'M1 1 L9 5 L1 9', fill: 'none', stroke: '#6b645a', 'stroke-width': '1.5', 'stroke-linecap': 'round' }, m);
+}
+
+function buildDecor(parent) {
+  const g = el('g', { filter: 'url(#wobble)' }, parent);
+  // Meer-Schraffur
+  const sea = el('g', { stroke: '#8fb2d6', 'stroke-width': '0.35', fill: 'none', opacity: '0.8' }, g);
+  for (let i = 0; i < 9; i++) {
+    const x = 2 + (i % 3) * 8 + (i > 5 ? 2 : 0), y = 6 + Math.floor(i / 3) * 8;
+    el('path', { d: `M${x} ${y} q1.5 -1.2 3 0 t3 0` }, sea);
+  }
+  for (let i = 0; i < 4; i++) el('path', { d: `M${62 + i * 6} ${9 + (i % 2) * 2} q1.5 -1.2 3 0 t3 0` }, sea);
+  el('text', { x: 4, y: 33, 'font-size': 3.6, fill: '#5d86b3', transform: 'rotate(-8 4 33)' }, sea).textContent = 'Nordsee';
+  el('text', { x: 64, y: 6, 'font-size': 3.6, fill: '#5d86b3' }, sea).textContent = 'Ostsee';
+  // Deutschland
+  el('path', { d: sketchPath(DECOR.germany, 0.6, 'de', true), fill: 'rgba(255,253,245,.55)', stroke: '#6b645a', 'stroke-width': '0.55',
+    'stroke-linejoin': 'round' }, g);
+  el('path', { d: sketchPath(DECOR.germany, 1.0, 'de2', true), fill: 'none', stroke: '#6b645a', 'stroke-width': '0.2', opacity: '0.45' }, g);
+  // Flüsse
+  for (const [name, pts] of Object.entries(DECOR.rivers)) {
+    el('path', { d: sketchPath(pts, 0.8, name), fill: 'none', stroke: '#8fb2d6', 'stroke-width': '0.7', 'stroke-linecap': 'round' }, g);
+    const mid = pts[Math.floor(pts.length / 2)];
+    const t = el('text', { x: mid[0] + 1.4, y: mid[1] - 0.8, 'font-size': 2.8, fill: '#6f97c2', 'font-style': 'italic' }, g);
+    t.textContent = name;
+  }
+  // Nebenleitungen 220/110 kV
+  const pos = k => typeof k === 'number' ? DECOR.subs[k] : [NODES[k].x, NODES[k].y];
+  const nl = el('g', { stroke: '#a39d91', 'stroke-width': '0.3', 'stroke-dasharray': '1.2 0.9', fill: 'none' }, g);
+  DECOR.subLinks.forEach(([a, b], i) => el('path', { d: sketchPath([pos(a), pos(b)], 0.6, 's' + i) }, nl));
+  DECOR.subs.forEach(([x, y]) => el('rect', { x: x - 0.7, y: y - 0.7, width: 1.4, height: 1.4, fill: '#fffdf5', stroke: '#8d877c', 'stroke-width': '0.3' }, g));
+  el('text', { x: 52, y: 89, 'font-size': 2.6, fill: '#8d877c', transform: 'rotate(-20 52 89)' }, g).textContent = '110 kV';
+  el('text', { x: 18, y: 106, 'font-size': 2.6, fill: '#8d877c', transform: 'rotate(60 18 106)' }, g).textContent = '220 kV';
+  // Doodles
+  const doodle = el('g', { fill: '#6b645a', 'font-size': 4 }, g);
+  el('text', { x: 22, y: 9, transform: 'rotate(-6 22 9)' }, doodle).textContent = "hier weht's!";
+  el('path', { d: 'M22 9.5 q-3 2 -6 4', fill: 'none', stroke: '#6b645a', 'stroke-width': '0.35', 'marker-end': 'url(#arrow)' }, doodle);
+  el('text', { x: 66, y: 155, transform: 'rotate(-4 66 155)' }, doodle).textContent = "hier wird's gebraucht";
+  el('path', { d: 'M72 151 q-2 -4 -6 -7', fill: 'none', stroke: '#6b645a', 'stroke-width': '0.35', 'marker-end': 'url(#arrow)' }, doodle);
+  el('path', { d: 'M64 153 q-14 -1 -24 -16', fill: 'none', stroke: '#6b645a', 'stroke-width': '0.35', 'marker-end': 'url(#arrow)' }, doodle);
+  const k = el('text', { x: 78, y: 42, 'font-size': 3.2, transform: 'rotate(8 78 42)' }, doodle);
+  k.innerHTML = '<tspan x="78">Kupferplatte?</tspan><tspan x="79" dy="3.6">schön wär\'s …</tspan>';
+  // Windlinien im Norden
+  const wl = el('g', { stroke: '#7ea6cf', 'stroke-width': '0.4', fill: 'none', 'stroke-linecap': 'round' }, g);
+  el('path', { d: 'M2 22 q6 -2 10 0 t8 -1' }, wl);
+  el('path', { d: 'M4 26 q5 -2 9 0' }, wl);
+  // kleine Sonne
+  const sun = el('g', { stroke: '#e2b021', 'stroke-width': '0.4', fill: 'none' }, g);
+  el('circle', { cx: 92, cy: 140, r: 2.2 }, sun);
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; el('line', { x1: 92 + Math.cos(a) * 3, y1: 140 + Math.sin(a) * 3, x2: 92 + Math.cos(a) * 4.3, y2: 140 + Math.sin(a) * 4.3 }, sun); }
+}
+
+function lineGeom(l) {
+  const A = NODES[l.a], B = NODES[l.b];
+  const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy);
+  const nx = -dy / len, ny = dx / len;
+  const bend = (hash(l.id) - 0.5) * 5;
+  const cx = (A.x + B.x) / 2 + nx * bend, cy = (A.y + B.y) / 2 + ny * bend;
+  const pt = t => [(1 - t) * (1 - t) * A.x + 2 * (1 - t) * t * cx + t * t * B.x, (1 - t) * (1 - t) * A.y + 2 * (1 - t) * t * cy + t * t * B.y];
+  const samples = [];
+  for (let i = 0; i <= 24; i++) samples.push(pt(i / 24));
+  const mid = pt(0.5);
+  const side = bend >= 0 ? 1 : -1;
+  const lab = [mid[0] + nx * 4.2 * side, mid[1] + ny * 4.2 * side];
+  let length = 0;
+  for (let i = 1; i < samples.length; i++) length += Math.hypot(samples[i][0] - samples[i - 1][0], samples[i][1] - samples[i - 1][1]);
+  return {
+    d: `M${A.x} ${A.y} Q${cx.toFixed(2)} ${cy.toFixed(2)} ${B.x} ${B.y}`,
+    d2: `M${A.x + 0.4} ${A.y - 0.3} Q${(cx + nx * 0.9).toFixed(2)} ${(cy + ny * 0.9).toFixed(2)} ${B.x - 0.3} ${B.y + 0.4}`,
+    samples, mid, lab, length,
+  };
+}
+
+function iconSvg(kind, x, y, nodeId) {
+  const g = el('g', { transform: `translate(${x} ${y})` });
+  const ink = '#2a2723';
+  if (kind === 'wind') {
+    el('path', { d: 'M-0.5 0 L-0.2 -6 L0.2 -6 L0.5 0', fill: '#fffdf5', stroke: GEN_TYPES.wind.color, 'stroke-width': 0.35 }, g);
+    const rot = el('g', { class: 'rotor', 'data-gen': nodeId + '-wind', transform: 'translate(0 -6)' }, g);
+    for (let i = 0; i < 3; i++) el('path', { d: 'M0 0 Q0.8 -1.5 0 -3.4 Q-0.5 -1.5 0 0', fill: GEN_TYPES.wind.color, transform: `rotate(${i * 120})` }, rot);
+    el('circle', { cx: 0, cy: -6, r: 0.45, fill: ink }, g);
+  } else if (kind === 'coal' || kind === 'lignite' || kind === 'gas') {
+    const col = GEN_TYPES[kind].color;
+    const genId = { coal: nodeId + '-coal', lignite: nodeId + '-lig', gas: nodeId + '-gas' }[kind];
+    el('rect', { x: -3.2, y: -2.6, width: 3, height: 2.6, fill: '#fffdf5', stroke: ink, 'stroke-width': 0.3 }, g);
+    el('path', { d: 'M-0.6 0 L-0.3 -6 L1.1 -6 L1.4 0 Z', fill: col, stroke: ink, 'stroke-width': 0.3 }, g);
+    el('path', { d: 'M-0.45 -3.5 L1.25 -3.5', stroke: '#fffdf5', 'stroke-width': 0.4 }, g);
+    const smoke = el('g', { class: 'smoke', 'data-gen': genId }, g);
+    [0, 0.8, 1.6].forEach((delay, i) => {
+      el('circle', { cx: 0.4 + i * 0.3, cy: -7, r: 0.8, fill: '#9b978f', class: 'smoke-puff', style: `animation-delay:${delay}s` }, smoke);
+    });
+    if (kind === 'gas') el('text', { x: -1.7, y: -0.6, 'font-size': 2, 'text-anchor': 'middle', fill: col }, g).textContent = 'G';
+  } else if (kind === 'houses') {
+    const h = (dx, s) => `M${dx - s} 0 L${dx - s} ${-s * 1.1} L${dx} ${-s * 2} L${dx + s} ${-s * 1.1} L${dx + s} 0 Z`;
+    el('path', { d: h(-1.4, 1.2) + ' ' + h(1.3, 1.5), fill: '#fffdf5', stroke: ink, 'stroke-width': 0.3, 'stroke-linejoin': 'round' }, g);
+    el('rect', { x: 0.9, y: -1.3, width: 0.8, height: 1.3, fill: ink }, g);
+  } else if (kind === 'factory') {
+    el('path', { d: 'M-3 0 L-3 -2.5 L-1.8 -3.6 L-1.8 -2.5 L-0.6 -3.6 L-0.6 -2.5 L0.6 -3.6 L0.6 -2.5 L2.2 -2.5 L2.2 -5 L3 -5 L3 0 Z',
+      fill: '#fffdf5', stroke: ink, 'stroke-width': 0.3, 'stroke-linejoin': 'round' }, g);
+  }
+  return g;
+}
+
+function buildMap(sim) {
+  svg.innerHTML = '';
+  buildDefs();
+  const root = el('g', {}, svg);
+  buildDecor(root);
+  const gLines = el('g', {}, root);
+  const gNodes = el('g', {}, root);
+  const gFx = el('g', {}, root);
+  const gPulse = el('g', {}, root);
+  const gDbg = el('g', { class: 'dbg' }, root);
+  view = { lines: {}, nodes: {}, gFx, gPulse, rotors: [], smokes: [], particles: [] };
+
+  for (const l of sim.lines) {
+    const geo = lineGeom(l);
+    const g = el('g', {}, gLines);
+    const v = { geo, g, l };
+    if (l.hidden) {
+      el('path', { d: geo.d, fill: 'none', stroke: '#b9b3a6', 'stroke-width': 0.5, 'stroke-dasharray': '0.5 1.5', 'stroke-linecap': 'round' }, g);
+      view.lines[l.id] = v;
+      continue;
+    }
+    v.glow = el('path', { d: geo.d, fill: 'none', stroke: '#ff5a3c', 'stroke-width': 4, filter: 'url(#glow)', opacity: 0 }, g);
+    v.sketch = el('path', { d: geo.d2, fill: 'none', stroke: '#2a2723', 'stroke-width': 0.25, opacity: 0.35 }, g);
+    v.main = el('path', { d: geo.d, fill: 'none', 'stroke-linecap': 'round' }, g);
+    v.flow = el('path', { d: geo.d, fill: 'none', stroke: '#fffdf5', 'stroke-linecap': 'round', 'stroke-dasharray': '0.01 3', opacity: 0.95 }, g);
+    v.ring = el('circle', { cx: geo.lab[0], cy: geo.lab[1], r: 3.4, fill: 'rgba(255,253,245,.85)', stroke: '#d23b2e', 'stroke-width': 0.7,
+      'stroke-dasharray': '0 99', transform: `rotate(-90 ${geo.lab[0]} ${geo.lab[1]})`, opacity: 0 }, g);
+    v.label = el('text', { x: geo.lab[0], y: geo.lab[1] + 1.1, 'font-size': 3.3, 'text-anchor': 'middle', 'font-weight': 700,
+      stroke: '#fffdf5', 'stroke-width': 0.9, 'paint-order': 'stroke' }, g);
+    v.cross = el('path', { d: `M${geo.mid[0] - 1.6} ${geo.mid[1] - 1.6} l3.2 3.2 m0 -3.2 l-3.2 3.2`, stroke: '#2a2723', 'stroke-width': 0.7,
+      'stroke-linecap': 'round', opacity: 0 }, g);
+    if (l.locked) el('text', { x: geo.mid[0], y: geo.mid[1] + 1, 'font-size': 2.6, 'text-anchor': 'middle' }, g).textContent = '🔒';
+    v.dbg = el('text', { x: geo.lab[0], y: geo.lab[1] + 4.6, 'font-size': 2.4, 'text-anchor': 'middle', fill: '#333', class: 'dbg',
+      stroke: '#fff', 'stroke-width': 0.6, 'paint-order': 'stroke' }, gDbg);
+    v.dashOff = 0;
+    view.lines[l.id] = v;
+  }
+
+  for (const id of NODE_IDS) {
+    const n = NODES[id], art = NODE_ART[id];
+    const g = el('g', {}, gNodes);
+    for (const [kind, dx, dy] of art.icons) g.appendChild(iconSvg(kind, n.x + dx, n.y + dy, id));
+    const v = { g };
+    if (n.foreign) {
+      el('circle', { cx: n.x, cy: n.y, r: 3.2, fill: '#fffdf5', stroke: '#8d877c', 'stroke-width': 0.4, 'stroke-dasharray': '1 0.7' }, g);
+    } else {
+      v.circle = el('circle', { cx: n.x, cy: n.y, r: 2.1, fill: '#fffdf5', stroke: '#2a2723', 'stroke-width': 0.55 }, g);
+      el('path', { d: `M${n.x - 1} ${n.y} h2 M${n.x} ${n.y - 1} v2`, stroke: '#2a2723', 'stroke-width': 0.35 }, g);
+    }
+    const lab = el('text', { x: n.x + art.label[0], y: n.y + art.label[1], 'font-size': n.foreign ? 3.4 : 4.2, 'text-anchor': art.label[2],
+      fill: n.foreign ? '#8d877c' : '#2a2723', 'font-weight': 700, stroke: 'rgba(251,246,234,.9)', 'stroke-width': 0.8, 'paint-order': 'stroke' }, g);
+    lab.textContent = n.name;
+    v.dark = el('text', { x: n.x, y: n.y - 3, 'font-size': 3.2, 'text-anchor': 'middle', opacity: 0, class: 'blink' }, g);
+    v.dark.textContent = '💡✕';
+    v.dbg = el('text', { x: n.x, y: n.y + art.label[1] + 3.2, 'font-size': 2.4, 'text-anchor': art.label[2], fill: '#333', class: 'dbg',
+      stroke: '#fff', 'stroke-width': 0.6, 'paint-order': 'stroke' }, gDbg);
+    view.nodes[id] = v;
+  }
+  view.rotors = [...svg.querySelectorAll('.rotor')].map(e => ({ e, gen: e.dataset.gen, ang: hash(e.dataset.gen + e.parentNode.getAttribute('transform')) * 360 }));
+  view.smokes = [...svg.querySelectorAll('.smoke')].map(e => ({ e, gen: e.dataset.gen }));
+}
+
+function spawnParticle(p) { view.particles.push(p); }
+
+function renderSim(sim, dt) {
+  if (!view) return;
+  const genById = {}; sim.gens.forEach(g => genById[g.id] = g);
+  for (const l of sim.lines) {
+    const v = view.lines[l.id];
+    if (!v || l.hidden) continue;
+    const r = l.ratio;
+    let col, w;
+    if (l.status === 'on') {
+      col = loadColor(r); w = 1.1 + 1.3 * Math.min(r, 1.3);
+      v.main.setAttribute('stroke-dasharray', 'none');
+      v.flow.setAttribute('opacity', 0.95);
+      const speed = (2 + 16 * Math.min(r, 1.6)) * Math.sign(l.flow || 0);
+      v.dashOff -= speed * dt;
+      v.flow.setAttribute('stroke-dashoffset', v.dashOff.toFixed(2));
+      v.flow.setAttribute('stroke-width', (w * 0.5).toFixed(2));
+      v.label.textContent = Math.round(r * 100) + ' %';
+      v.cross.setAttribute('opacity', 0);
+    } else if (l.status === 'off') {
+      col = '#a5a097'; w = 1.0;
+      v.main.setAttribute('stroke-dasharray', '1.6 1.4');
+      v.flow.setAttribute('opacity', 0);
+      v.label.textContent = 'aus';
+      v.cross.setAttribute('opacity', 0);
+    } else {
+      col = '#5b5750'; w = 0.9;
+      v.main.setAttribute('stroke-dasharray', '0.6 1.8');
+      v.flow.setAttribute('opacity', 0);
+      v.label.textContent = l.coolT > 0 ? Math.ceil(l.coolT) + ' s' : '↻';
+      v.cross.setAttribute('opacity', 1);
+    }
+    v.main.setAttribute('stroke', col);
+    v.main.setAttribute('stroke-width', w.toFixed(2));
+    v.label.setAttribute('fill', l.status === 'failed' ? (l.coolT > 0 ? '#5b5750' : '#2f6fb5') : col);
+    // Glühen + Countdown-Ring
+    const over = l.status === 'on' && r > 1;
+    v.glow.setAttribute('opacity', over ? (0.45 + 0.35 * Math.sin(performance.now() / 120)).toFixed(2) : 0);
+    if (l.overT > 0 && l.status === 'on') {
+      const c = 2 * Math.PI * 3.4, f = clamp(l.overT / OVERLOAD_FAIL_S, 0, 1);
+      v.ring.setAttribute('opacity', 1);
+      v.ring.setAttribute('stroke-dasharray', `${(c * f).toFixed(2)} 99`);
+    } else v.ring.setAttribute('opacity', 0);
+    // Funken ab ~3 s Überlast
+    if (over && l.overT > SPARK_S && Math.random() < dt * 30) {
+      const s = v.geo.samples[2 + Math.floor(Math.random() * (v.geo.samples.length - 4))];
+      for (let i = 0; i < 2; i++) {
+        const a = Math.random() * Math.PI * 2, sp = 6 + Math.random() * 10;
+        spawnParticle({ kind: 'spark', x: s[0], y: s[1], vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 3, life: 0.35 + Math.random() * 0.2 });
+      }
+    }
+    // Rauch nach Ausfall
+    if (l.status === 'failed' && l.coolT > 2 && Math.random() < dt * 4) {
+      spawnParticle({ kind: 'smoke', x: v.geo.mid[0] + (Math.random() - 0.5) * 3, y: v.geo.mid[1], vx: (Math.random() - 0.3) * 1.5, vy: -3 - Math.random() * 2, life: 2 });
+    }
+    v.dbg.textContent = l.status === 'on' ? `${Math.round(l.flow)} / ${l.cap} MW` : `– / ${l.cap} MW`;
+  }
+  // Knoten: Dunkelheit bei fehlendem Strom
+  for (const id of NODE_IDS) {
+    const v = view.nodes[id];
+    const load = sim.nodeLoad[id] || 0, served = sim.nodeServed[id] ?? load;
+    const dark = load > 0 && served < load - 1;
+    if (v.circle) v.circle.setAttribute('fill', dark ? '#2a2723' : '#fffdf5');
+    v.dark.setAttribute('opacity', dark ? 1 : 0);
+    v.dbg.textContent = `G ${Math.round(sim.nodeGen[id] || 0)}  L ${Math.round(load)}`;
+  }
+  // Windräder + Rauch
+  for (const r of view.rotors) {
+    const g = genById[r.gen];
+    const f = g ? g.out / g.pmax : 0;
+    r.ang += dt * (40 + 500 * f) * (g && g.out > 1 ? 1 : 0.1);
+    r.e.setAttribute('transform', `translate(0 -6) rotate(${(r.ang % 360).toFixed(1)})`);
+  }
+  for (const s of view.smokes) {
+    const g = genById[s.gen];
+    s.e.setAttribute('opacity', g ? clamp(g.out / g.pmax, 0, 1).toFixed(2) : 0);
+  }
+}
+
+function renderParticles(dt) {
+  if (!view) return;
+  const keep = [];
+  for (const p of view.particles) {
+    p.life -= dt;
+    if (p.life <= 0) { p.e && p.e.remove(); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.kind === 'spark') {
+      p.vy += 25 * dt;
+      if (!p.e) p.e = el('line', { stroke: Math.random() < 0.5 ? '#ffb300' : '#ff6a00', 'stroke-width': 0.45, 'stroke-linecap': 'round' }, view.gFx);
+      p.e.setAttribute('x1', p.x.toFixed(2)); p.e.setAttribute('y1', p.y.toFixed(2));
+      p.e.setAttribute('x2', (p.x - p.vx * 0.05).toFixed(2)); p.e.setAttribute('y2', (p.y - p.vy * 0.05).toFixed(2));
+    } else if (p.kind === 'smoke') {
+      if (!p.e) p.e = el('circle', { fill: '#77726a' }, view.gFx);
+      const age = 2 - p.life;
+      p.e.setAttribute('cx', p.x.toFixed(2)); p.e.setAttribute('cy', p.y.toFixed(2));
+      p.e.setAttribute('r', (0.8 + age * 1.3).toFixed(2));
+      p.e.setAttribute('opacity', (0.45 * p.life / 2).toFixed(2));
+    } else if (p.kind === 'flash') {
+      if (!p.e) p.e = el('circle', { cx: p.x, cy: p.y, fill: '#fff3b0', stroke: '#ffb300', 'stroke-width': 0.6 }, view.gFx);
+      p.e.setAttribute('r', (2 + (0.5 - p.life) * 24).toFixed(2));
+      p.e.setAttribute('opacity', (p.life * 2).toFixed(2));
+    }
+    keep.push(p);
+  }
+  view.particles = keep;
+}
+
+// =====================================================================
+//  SPIELABLAUF
+// =====================================================================
+let sim = null;
+let state = 'menu';      // menu | play | over
+let paused = false;
+let tipOpen = null;
+const tipQueue = [];
+let flags = new Set();
+let debugOn = false;
+
+function startLevel(idx) {
+  const level = LEVELS[idx];
+  sim = createSim(level);
+  solve(sim);
+  flags = new Set();
+  tipQueue.length = 0;
+  buildMap(sim);
+  $('lvlname').textContent = `${level.id} · ${level.name}`;
+  state = 'play'; paused = false;
+  hideOverlay();
+  $('banner').classList.remove('show');
+  updateHud();
+}
+
+function tick() {
+  const lv = sim.level;
+  // Vorwarnungen + Event-Tipps
+  (lv.events || []).forEach((ev, i) => {
+    if (ev.warn && !flags.has('warn' + i) && sim.t >= ev.t - 3) { flags.add('warn' + i); showBanner(ev.warn, 9); }
+    const tipId = ev.tip || ev.type;
+    if (TIPS[tipId] && !flags.has('tip' + i) && sim.t >= ev.t + (ev.tipDelay || 0)) { flags.add('tip' + i); queueTip(tipId); }
+  });
+  (lv.tips || []).forEach((tp, i) => {
+    if (!flags.has('lt' + i) && sim.t >= tp.t) { flags.add('lt' + i); queueTip(tp.id); }
+  });
+  const happened = step(sim, TICK);
+  // Erste Überlastung in Sicht -> Zuschalten erklären
+  if (lv.actions.includes('toggle') && !flags.has('zuschalten') && sim.lines.some(l => l.status === 'on' && l.ratio > 0.95)) {
+    flags.add('zuschalten');
+    queueTip('zuschalten', { lines: sim.lines.filter(l => l.status === 'off' && !l.hidden).map(l => l.id) });
+  }
+  if (sim.lolMW > 1 && !flags.has('lol')) { flags.add('lol'); queueTip('lol', { hud: 'c-lol' }); }
+  for (const h of happened) {
+    if (h.type === 'fail') {
+      const v = view.lines[h.line];
+      spawnParticle({ kind: 'flash', x: v.geo.mid[0], y: v.geo.mid[1], vx: 0, vy: 0, life: 0.5 });
+      for (let i = 0; i < 14; i++) {
+        const a = Math.random() * Math.PI * 2, sp = 8 + Math.random() * 14;
+        spawnParticle({ kind: 'spark', x: v.geo.mid[0], y: v.geo.mid[1], vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.5 });
+      }
+      $('mapwrap').classList.remove('shake'); void $('mapwrap').offsetWidth; $('mapwrap').classList.add('shake');
+      showToast(`Ausfall: ${NODES[sim.lines.find(l => l.id === h.line).a].name} – ${NODES[sim.lines.find(l => l.id === h.line).b].name}`);
+      queueTip('ausfall', { lines: [h.line] });
+    }
+    if (h.type === 'blackout') return endLevel(false);
+    if (h.type === 'done') return endLevel(true);
+  }
+}
+
+function endLevel(won) {
+  state = 'over';
+  const lv = sim.level, st = lv.stars;
+  let stars = 0;
+  const val = sim[st.metric];
+  if (won) stars = val <= st.thresholds[0] ? 3 : val <= st.thresholds[1] ? 2 : 1;
+  if (won) {
+    save.stars[lv.id] = Math.max(save.stars[lv.id] || 0, stars);
+    save.unlocked = Math.max(save.unlocked, lv.id + 1);
+    writeSave();
+  }
+  const starHtml = [1, 2, 3].map(i => i <= stars ? '★' : '<span class="off">★</span>').join('');
+  const hasNext = !!LEVELS[LEVELS.indexOf(lv) + 1];
+  showOverlay(`<div class="card">
+    <h2>${won ? 'Schicht geschafft!' : 'Blackout!'}</h2>
+    <div class="sub">Level ${lv.id} · ${lv.name}</div>
+    <div class="stars">${starHtml}</div>
+    <div class="stats">
+      <span>⏱ ${st.label}:</span><b>${fmtNum(sim.overTime, 1)} s</b>
+      <span>💶 Kosten:</span><b>${fmtNum(sim.cost, 0)} €</b>
+      <span>🏭 CO₂:</span><b>${fmtNum(sim.co2, 0)} t</b>
+      <span>⚡ Loss of Load:</span><b>${fmtNum(sim.lolMWh, 1)} MWh</b>
+    </div>
+    <p><i>„${COMMENTS[stars]}“</i></p>
+    ${won ? `<p class="sub">3 Sterne: höchstens ${st.thresholds[0]} s über 100 %</p>` : ''}
+    <div class="btns">
+      <button onclick="startLevel(${LEVELS.indexOf(lv)})">↻ Nochmal</button>
+      <button onclick="showMenu()">☰ Menü</button>
+      ${won && hasNext ? `<button class="primary" onclick="startLevel(${LEVELS.indexOf(lv) + 1})">Weiter →</button>` : ''}
+    </div>
+    ${won && !hasNext ? '<p class="sub">Level 2–4 sind noch in der Werkstatt.</p>' : ''}
+  </div>`);
+}
+
+const fmtNum = (v, d) => v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+function updateHud() {
+  if (!sim) return;
+  $('timer').textContent = '⏱ ' + fmtTime(Math.max(0, sim.level.duration - sim.t));
+  $('v-cost').textContent = fmtNum(sim.cost, 0) + ' €';
+  $('v-co2').textContent = fmtNum(sim.co2, 0) + ' t';
+  $('v-lol').textContent = fmtNum(sim.lolMWh, 1) + ' MWh';
+  const c = 2 * Math.PI * 9;
+  $('lol-ring').setAttribute('stroke-dasharray', `${(c * clamp(sim.lolT / LOL_MAX_S, 0, 1)).toFixed(1)} 99`);
+  const dev = clamp(sim.freq - 50, -1, 1);
+  $('freq-needle').setAttribute('transform', `rotate(${dev * 80})`);
+  $('freq-needle').setAttribute('stroke', Math.abs(dev) > 0.05 ? '#d23b2e' : '#2a2723');
+  $('v-freq').textContent = fmtNum(sim.freq, 2) + ' Hz';
+  if (debugOn) {
+    const gens = sim.gens.map(g => `${g.id.padEnd(9)} ${String(Math.round(g.out)).padStart(5)} / ${g.pmax}`).join('\n');
+    $('debug').textContent = `t ${sim.t.toFixed(1)} s   Wind ${(sim.windF * 100).toFixed(0)} %\n` +
+      `Last ${Math.round(NODE_IDS.reduce((s, n) => s + sim.nodeLoad[n], 0))} MW  LoL ${Math.round(sim.lolMW)} MW\n` +
+      `Inseln ${sim.islands.filter(i => i.some(n => !NODES[n].foreign)).length}  Über100 ${sim.overTime.toFixed(1)} s\n${gens}`;
+  }
+}
+
+// =====================================================================
+//  OVERLAYS, POP-OUTS, BANNER
+// =====================================================================
+function showOverlay(html) { const o = $('overlay'); o.innerHTML = html; o.classList.add('show'); }
+function hideOverlay() { $('overlay').classList.remove('show'); }
+
+function showMenu() {
+  const resumable = state === 'play' || (state === 'menu' && sim && sim.t > 0 && !sim.done && !sim.blackout && menuResumable);
+  menuResumable = resumable;
+  state = 'menu';
+  hideTip();
+  const cards = LEVELS.map((lv, i) => {
+    const locked = lv.id > save.unlocked;
+    const s = save.stars[lv.id] || 0;
+    return `<button class="lvl" ${locked ? 'disabled' : ''} onclick="startLevel(${i})"><span class="n">${lv.id}</span>
+      <span class="nm">${lv.name}</span><span class="st">${locked ? '🔒' : '★'.repeat(s) + '☆'.repeat(3 - s)}</span></button>`;
+  }).concat(PLANNED.map(p => `<button class="lvl" disabled><span class="n">${p.id}</span><span class="nm">${p.name}</span>
+      <span class="st">🔒 bald</span></button>`)).join('');
+  showOverlay(`<div class="card">
+    <svg class="hero" viewBox="0 0 120 44" aria-hidden="true">
+      <path d="M6 38 L20 8 L34 38 M12 24 H28" fill="none" stroke="#2a2723" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M34 22 C50 10 66 34 86 20" fill="none" stroke="#3b9a4c" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M34 22 C50 10 66 34 86 20" fill="none" stroke="#fffdf5" stroke-width="1.2" stroke-dasharray="0.01 4" stroke-linecap="round"/>
+      <g transform="translate(96 30)"><path d="M-0.8 8 L-0.3 -10 L0.3 -10 L0.8 8" fill="#fffdf5" stroke="#2f6fb5" stroke-width=".6"/>
+      <g transform="translate(0 -10)"><path d="M0 0 Q1.5 -3 0 -7 Q-1 -3 0 0" fill="#2f6fb5"/><path d="M0 0 Q1.5 -3 0 -7 Q-1 -3 0 0" fill="#2f6fb5" transform="rotate(120)"/><path d="M0 0 Q1.5 -3 0 -7 Q-1 -3 0 0" fill="#2f6fb5" transform="rotate(240)"/></g></g>
+      <text x="110" y="12" font-size="9" fill="#d23b2e">⚡</text>
+    </svg>
+    <h2>Netzleitwarte</h2>
+    <div class="sub">Redispatch im deutschen Stromnetz</div>
+    <p>Wind im Norden, Fabriken im Süden – und du dazwischen.</p>
+    <div class="levels">${cards}</div>
+    <div class="btns">${resumable ? '<button class="primary" onclick="resumeGame()">▶ Zurück zum Spiel</button>' : ''}<button onclick="showBook()">📖 Handbuch</button></div>
+  </div>`);
+}
+
+let menuResumable = false;
+function resumeGame() { state = 'play'; paused = false; menuResumable = false; updatePauseBtn(); hideOverlay(); }
+
+function showBook() {
+  const wasPaused = paused;
+  paused = true;
+  const entries = save.seen.filter(id => TIPS[id]).map(id => `<div class="entry"><b>${TIPS[id].title}</b><p>${TIPS[id].text}</p>
+    ${TIPS[id].how ? `<p style="color:var(--blue)">${TIPS[id].how}</p>` : ''}</div>`).join('');
+  const back = state === 'play' ? 'closeBook(' + wasPaused + ')' : 'showMenu()';
+  showOverlay(`<div class="card book"><h2 style="text-align:center">📖 Handbuch</h2>
+    ${entries || '<p>Noch leer. Spiel eine Runde – alles, was du lernst, landet hier.</p>'}
+    <div class="btns"><button class="primary" onclick="${back}">Zurück</button></div></div>`);
+}
+function closeBook(wasPaused) { hideOverlay(); paused = wasPaused; updatePauseBtn(); }
+
+function togglePause() {
+  if (state !== 'play') return;
+  paused = !paused;
+  updatePauseBtn();
+  if (paused) showOverlay(`<div class="card"><h2>Pause</h2><p>Das Netz wartet. Ausnahmsweise.</p>
+    <div class="btns"><button class="primary" onclick="togglePause()">▶ Weiter</button><button onclick="showMenu()">☰ Menü</button></div></div>`);
+  else hideOverlay();
+}
+function updatePauseBtn() { $('b-pause').textContent = paused ? '▶ Weiter' : '⏸ Pause'; }
+
+let bannerTimer = 0;
+function showBanner(text, secs) {
+  $('banner').textContent = text;
+  $('banner').classList.add('show');
+  bannerTimer = secs;
+}
+let toastTimer = null;
+function showToast(text) {
+  const t = $('toast'); t.textContent = text; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+function queueTip(id, target) {
+  if (save.seen.includes(id) || tipQueue.some(q => q.id === id) || (tipOpen && tipOpen.id === id)) return;
+  tipQueue.push({ id, target });
+}
+function nextTip() {
+  if (tipOpen || !tipQueue.length || state !== 'play') return;
+  const q = tipQueue.shift();
+  const tip = TIPS[q.id];
+  tipOpen = q;
+  save.seen.push(q.id); writeSave();
+  const box = $('tip');
+  box.innerHTML = `<h4>${tip.title}</h4><p>${tip.text}</p>${tip.how ? `<p class="how">→ ${tip.how}</p>` : ''}
+    <div class="btns"><button class="primary" id="tip-ok">Verstanden</button></div>`;
+  // Ziel hervorheben
+  view.gPulse.innerHTML = '';
+  let anchorY = null;
+  const t = q.target || {};
+  const pts = [];
+  (t.lines || []).forEach(id => view.lines[id] && pts.push(view.lines[id].geo.mid));
+  if (t.node) pts.push([NODES[t.node].x, NODES[t.node].y]);
+  pts.forEach(([x, y]) => { el('circle', { cx: x, cy: y, r: 5, class: 'pulse-ring' }, view.gPulse); el('circle', { cx: x, cy: y, r: 5, class: 'pulse-ring', style: 'animation-delay:.55s' }, view.gPulse); });
+  if (pts.length) {
+    const m = svg.getScreenCTM();
+    anchorY = pts.map(([x, y]) => y * m.d + m.f).reduce((a, b) => a + b) / pts.length;
+  }
+  if (t.hud) { $(t.hud).classList.add('pulse-html'); anchorY = $(t.hud).getBoundingClientRect().top + 14; }
+  // Desktop mit Platz rechts: Sprechblase neben der Spielfläche; sonst Bottom-Sheet
+  const app = $('app').getBoundingClientRect();
+  if (window.innerWidth - app.right >= 330) {
+    box.className = 'bubble show';
+    const y = anchorY ?? app.top + app.height * 0.45;
+    const top = clamp(y - 40, 10, window.innerHeight - 260);
+    box.style.left = (app.right + 18) + 'px';
+    box.style.top = top + 'px';
+    box.style.setProperty('--arrow', clamp(y - top - 8, 12, 200) + 'px');
+  } else {
+    box.className = 'show';
+    box.style.left = box.style.top = '';
+  }
+  $('tip-ok').onclick = hideTip;
+}
+function hideTip() {
+  const box = $('tip');
+  box.className = '';
+  if (tipOpen && tipOpen.target && tipOpen.target.hud) $(tipOpen.target.hud).classList.remove('pulse-html');
+  if (view) view.gPulse.innerHTML = '';
+  tipOpen = null;
+}
+
+// =====================================================================
+//  EINGABE (Pointer Events, Touch first)
+// =====================================================================
+function toSvg(e) {
+  const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+  return p.matrixTransform(svg.getScreenCTM().inverse());
+}
+function distToSeg(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const t = clamp(((p.x - a[0]) * dx + (p.y - a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+  return Math.hypot(p.x - a[0] - t * dx, p.y - a[1] - t * dy);
+}
+function lineAt(p) {
+  const scale = svg.getScreenCTM().a;               // px pro Karteneinheit
+  const thresh = Math.max(3, 24 / scale);           // ≈ 48 px Trefferbreite
+  let best = null, bestD = Infinity;
+  for (const l of sim.lines) {
+    if (l.hidden) continue;
+    const s = view.lines[l.id].geo.samples;
+    for (let i = 1; i < s.length; i++) {
+      const d = distToSeg(p, s[i - 1], s[i]);
+      if (d < bestD) { bestD = d; best = l; }
+    }
+  }
+  return bestD <= thresh ? best : null;
+}
+
+svg.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (state !== 'play' || paused || tipOpen) return;
+  const p = toSvg(e);
+  const l = lineAt(p);
+  if (l) onTapLine(l);
+});
+
+function onTapLine(l) {
+  const names = `${NODES[l.a].name} – ${NODES[l.b].name}`;
+  if (!sim.level.actions.includes('toggle')) return showToast('Schalten ist hier noch gesperrt.');
+  if (l.locked) return showToast('Diese Leitung bleibt an. Der Windpark braucht sie.');
+  if (l.status === 'on') { l.status = 'off'; l.overT = 0; showToast(`${names}: aus`); }
+  else if (l.status === 'off') { l.status = 'on'; showToast(`${names}: an`); }
+  else if (l.coolT > 0) return showToast(`Kühlt noch ab: ${Math.ceil(l.coolT)} s`);
+  else { l.status = 'on'; l.overT = 0; showToast(`${names}: wieder am Netz`); }
+  solve(sim);
+}
+
+// Dreifach-Tipp auf den Titel / Taste D -> Debug
+let titleTaps = [];
+$('title').addEventListener('pointerdown', () => {
+  const now = performance.now();
+  titleTaps = titleTaps.filter(t => now - t < 700); titleTaps.push(now);
+  if (titleTaps.length >= 3) { titleTaps = []; toggleDebug(); }
+});
+function toggleDebug() { debugOn = !debugOn; document.body.classList.toggle('debug', debugOn); updateHud(); }
+window.addEventListener('keydown', e => {
+  if (e.key === 'd' || e.key === 'D') toggleDebug();
+  if (e.key === ' ' || e.key === 'p') { e.preventDefault(); if (tipOpen) hideTip(); else togglePause(); }
+  if (e.key === 'Enter' && tipOpen) hideTip();
+});
+$('b-menu').onclick = () => { if (state === 'play') paused = true; updatePauseBtn(); showMenu(); };
+$('b-pause').onclick = togglePause;
+$('b-book').onclick = showBook;
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play' && !paused) togglePause(); });
+
+// =====================================================================
+//  HAUPTSCHLEIFE
+// =====================================================================
+let lastFrame = performance.now(), acc = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - lastFrame) / 1000);
+  lastFrame = now;
+  const running = state === 'play' && !paused && !tipOpen;
+  if (state === 'play' && !paused) nextTip();
+  if (running) {
+    acc += dt;
+    while (acc >= TICK && state === 'play') { acc -= TICK; tick(); }
+    if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').classList.remove('show');
+  }
+  if (sim) { renderSim(sim, running ? dt : 0); renderParticles(running ? dt : 0); updateHud(); }
+  requestAnimationFrame(frame);
+}
+
+// Hintergrund: Karte von Level 1 als Kulisse hinter dem Menü
+sim = createSim(LEVELS[0]); solve(sim); buildMap(sim);
+$('lvlname').textContent = '';
+// Direktstart zum Testen: index.html#level1
+const startHash = location.hash.match(/^#level(\d)$/);
+if (startHash && LEVELS[startHash[1] - 1]) startLevel(startHash[1] - 1); else showMenu();
+requestAnimationFrame(frame);
+</script>
 </body>
 </html>
