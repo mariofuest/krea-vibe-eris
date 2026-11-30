@@ -13,17 +13,24 @@ Shared notes for this team and its AI agents. Agents: read this at the start of 
 - Vollständige Spezifikation: siehe ursprünglichen Prompt (Etappen 1–3). Etappe 1 = Engine + Level 1.
 
 ## Controls
-- Tippen/Klicken auf eine Leitung: zu-/abschalten (ausgefallene Leitungen nach 10 s Abkühlung wieder zuschalten)
-- Taste `D` oder Dreifach-Tipp auf den Titel: Debug-Overlay (MW-Flüsse, Einspeisung, Last)
-- Leertaste/P: Pause · `index.html#level1` startet Level 1 direkt
+- Tipp auf Leitung: zu-/abschalten (ausgefallene nach 10 s Abkühlung wieder zuschalten). Tipp auf Umweg-Leitung: Umweg PL/CZ auf/zu
+- Ziehen von Kohle/Braunkohle (HH, RUH, LEI) zu Gas (FRA, STU, MUC) und halten: Redispatch, 100 MW pro 0,3 s; Gegenrichtung nimmt zurück
+- Tipp auf Windpark (NSW, HH): −25 % abregeln; lange drücken: zurücksetzen
+- Reservekraftwerk (Level 4) 3,5 s gedrückt halten: startet
+- Taste D oder Dreifach-Tipp auf den Titel: Debug-Overlay · Leertaste/P: Pause · index.html#level2 startet Level 2 direkt
 
 ## Files
 - `index.html`: **das ganze Spiel in einer Datei** (Wunsch der Spec). Oben im Script zwischen `=== CORE START/END ===`: Netzdaten (`NODES`, `LINES`, `GENS`, `LOADS`), `LEVELS` und Physik – hier wird getunt. Darunter: Texte (`TIPS`), Rendering, Spielablauf, Eingabe.
 - `game.json`: title and description for the workshop gallery
 
 ## Status
-- Etappe 1 fertig: Engine, Level 1 „Erste Schicht“ spielbar, HUD, Pop-outs/Handbuch, Menü, Sterne, localStorage.
-- Level 1 Lösungsweg (zum Testen): ~30 s Hamburg–Leipzig zuschalten; nach dem Twist (90 s) Leipzig–Frankfurt zu- und Stuttgart–München abschalten. Hannover–Leipzig ist die Falle.
+- Etappe 1 + 2 fertig: 4 Level, alle Aktionen und Events, Ergebniskarte mit Sternen, Levelauswahl, localStorage.
+- Balancing per Simulations-Bot (scratch): ohne Eingreifen Blackout in jedem Level; Bot schafft alle.
+  - L1: ~30 s Hamburg–Leipzig an; nach Twist (90 s) Leipzig–Frankfurt an + Stuttgart–München aus. Hannover–Leipzig ist die Falle.
+  - L2: Toggles allein reichen nicht (STU–MUC, HAN–LEI gesperrt); Redispatch Kohle→Gas löst es (~140 T€).
+  - L3: Redispatch allein → Blackout; + Umweg hält bis Phasenschieber; Abregeln nötig. Engpass Leipzig–München (Level-Override cap 1150).
+  - L4: beide Reserven kurz vor der Gänsebratenspitze (~85 s) starten; nur eine → Blackout; zu früh → teuer.
+- Kosten-Skala: 1 s Spielzeit = 1 min Netzbetrieb (RULES.TIME_SCALE).
 
 ## Currently working on
 - (person / agent: what, which files)
