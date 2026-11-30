@@ -41,10 +41,10 @@ body {
 #lvlname { flex: 1; font-size: 20px; opacity: .75; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #timer { font-size: 22px; font-weight: 700; }
 .row2 { display: flex; gap: 4px; align-items: center; justify-content: space-between; margin-top: 2px; }
-.chip { display: flex; align-items: center; gap: 2px; font-size: 18px; white-space: nowrap; padding: 0 4px; border-radius: 10px; }
-.chip b { font-weight: 700; font-size: 20px; }
-.chip svg { width: 26px; height: 26px; overflow: visible; }
-#c-freq svg { width: 40px; height: 24px; }
+.chip { display: flex; align-items: center; gap: 2px; font-size: 16px; white-space: nowrap; padding: 0 2px; border-radius: 10px; min-width: 0; }
+.chip b { font-weight: 700; font-size: clamp(15px, 4.6vw, 20px); }
+.chip svg { width: 22px; height: 22px; overflow: visible; flex: none; }
+#c-freq svg { width: 32px; height: 20px; }
 .pulse-html { animation: pulseHtml 1s ease-in-out infinite; }
 @keyframes pulseHtml { 0%,100% { box-shadow: 0 0 0 0 rgba(210,59,46,.0); background: transparent; } 50% { box-shadow: 0 0 0 4px rgba(210,59,46,.35); background: rgba(210,59,46,.12); } }
 /* ---------- Karte ---------- */
@@ -77,6 +77,7 @@ button.primary { background: #e7f3e4; font-weight: 700; }
 #overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 14px;
   background: rgba(251,246,234,.82); z-index: 20; }
 #overlay.show { display: flex; }
+#app.dark #overlay { background: rgba(20,18,28,.55); }
 .card { background: var(--noise), #fffdf5; border: 2.5px solid var(--ink); padding: 16px 18px; width: 100%; max-height: 100%; overflow: auto;
   border-radius: 12px 255px 15px 225px / 225px 15px 255px 15px; box-shadow: 3px 4px 0 rgba(42,39,35,.22); text-align: center; }
 .card h2 { font-size: 40px; margin: 0 0 2px; line-height: 1; }
@@ -91,6 +92,11 @@ button.primary { background: #e7f3e4; font-weight: 700; }
 .lvl .st { font-size: 24px; color: #c9971c; letter-spacing: 1px; }
 .stars { font-size: 56px; color: #d9a521; letter-spacing: 6px; line-height: 1.1; }
 .stars .off { color: #d8d0bd; }
+.stars span { display: inline-block; animation: starPop .45s cubic-bezier(.3,1.6,.5,1) backwards; }
+.stars span:nth-child(2) { animation-delay: .25s; } .stars span:nth-child(3) { animation-delay: .5s; }
+@keyframes starPop { from { transform: scale(0) rotate(-40deg); opacity: 0; } }
+#mapwrap::after { content: ""; position: absolute; inset: 0; background: #0d0c14; opacity: 0; pointer-events: none; transition: opacity 1.2s; }
+#app.dark #mapwrap::after { opacity: .82; }
 .stats { font-size: 22px; display: grid; grid-template-columns: auto auto; gap: 2px 14px; justify-content: center; margin: 8px 0; text-align: left; }
 .book { text-align: left; }
 .book .entry { border-top: 1.5px dashed rgba(42,39,35,.35); padding: 6px 0; }
@@ -244,6 +250,7 @@ const LEVELS = [
   {
     id: 1,
     name: 'Erste Schicht',
+    intro: 'Erste Schicht. Die grauen Leitungen kommen gerade aus der Wartung.',
     duration: 150,                              // Sekunden
     actions: ['toggle'],
     off: ['LEI-FRA', 'HH-LEI', 'HAN-LEI'],      // grau: "nach Wartung"
@@ -261,6 +268,7 @@ const LEVELS = [
   {
     id: 2,
     name: 'Frische Brise',
+    intro: 'Alle Leitungen an. Der Wetterbericht sagt: windig. Sehr windig.',
     duration: 150,
     actions: ['toggle', 'redispatch'],
     off: [],
@@ -300,6 +308,7 @@ const LEVELS = [
   {
     id: 4,
     name: 'Heiligabend',
+    intro: '24. Dezember. Was soll schon passieren?',
     duration: 160,
     actions: ['toggle', 'redispatch', 'curtail', 'reserve'],
     off: [],
@@ -309,7 +318,7 @@ const LEVELS = [
     load: [[0, 0.95], [70, 1.0], [160, 1.0]],
     events: [
       { t: 12, type: 'dunkelflaute', mult: 0.05, ramp: 12, warn: 'Wetterdienst: Hochdrucklage, windstill' },
-      { t: 85, type: 'gaensebraten', dur: 30, ramp: 8, add: { STU: 350, MUC: 350, FRA: 250, RUH: 250 },
+      { t: 85, type: 'gaensebraten', dur: 30, ramp: 12, warnLead: 8, tipAtWarn: true, add: { STU: 350, MUC: 350, FRA: 250, RUH: 250 },
         warn: '11:00 Uhr: Millionen Backöfen werden vorgeheizt' },
     ],
     tips: [{ t: 26, id: 'reserve', target: { reserve: true } }],
@@ -1095,6 +1104,7 @@ function startLevel(idx) {
   flags = new Set();
   tipQueue.length = 0;
   hideTip();
+  $('app').classList.remove('dark');
   buildMap(sim);
   resetInput();
   $('lvlname').textContent = `${level.id} · ${level.name}`;
@@ -1109,9 +1119,10 @@ function tick() {
   // Vorwarnungen + Event-Tipps
   if (lv.intro && !flags.has('intro') && sim.t >= 0.3) { flags.add('intro'); showBanner(lv.intro, 7); }
   (lv.events || []).forEach((ev, i) => {
-    if (ev.warn && !flags.has('warn' + i) && sim.t >= ev.t - 3) { flags.add('warn' + i); showBanner(ev.warn, 9); }
+    const lead = ev.warnLead || 3;
+    if (ev.warn && !flags.has('warn' + i) && sim.t >= ev.t - lead && !(ev.type === 'phasenschieber' && sim.ps)) { flags.add('warn' + i); showBanner(ev.warn, lead + 6); }
     const tipId = ev.tip || ev.type;
-    if (TIPS[tipId] && !flags.has('tip' + i) && sim.t >= ev.t + (ev.tipDelay || 0)) { flags.add('tip' + i); queueTip(tipId, eventTarget(ev.type)); }
+    if (TIPS[tipId] && !flags.has('tip' + i) && sim.t >= (ev.tipAtWarn ? ev.t - lead : ev.t + (ev.tipDelay || 0))) { flags.add('tip' + i); queueTip(tipId, eventTarget(ev.type)); }
   });
   (lv.tips || []).forEach((tp, i) => {
     if (!flags.has('lt' + i) && sim.t >= tp.t) { flags.add('lt' + i); queueTip(tp.id, tp.target); }
@@ -1162,6 +1173,12 @@ const fmtMetric = (v, unit) => unit === '€' ? fmtMoney(v) : unit === 't' ? fmt
 
 function endLevel(won) {
   state = 'over';
+  resetInput();
+  $('banner').classList.remove('show');
+  if (!won) { $('app').classList.add('dark'); setTimeout(() => showResult(won), 1300); return; }
+  showResult(won);
+}
+function showResult(won) {
   const lv = sim.level;
   let stars = 0;
   if (won) stars = Math.min(...lv.stars.map(st => sim[st.metric] <= st.thresholds[0] ? 3 : sim[st.metric] <= st.thresholds[1] ? 2 : 1));
@@ -1170,7 +1187,7 @@ function endLevel(won) {
     save.unlocked = Math.max(save.unlocked, lv.id + 1);
     writeSave();
   }
-  const starHtml = [1, 2, 3].map(i => i <= stars ? '★' : '<span class="off">★</span>').join('');
+  const starHtml = [1, 2, 3].map(i => i <= stars ? '<span>★</span>' : '<span class="off">★</span>').join('');
   const hasNext = !!LEVELS[LEVELS.indexOf(lv) + 1];
   showOverlay(`<div class="card">
     <h2>${won ? 'Schicht geschafft!' : 'Blackout!'}</h2>
@@ -1229,6 +1246,7 @@ function showMenu() {
   menuResumable = resumable;
   state = 'menu';
   hideTip();
+  $('app').classList.remove('dark');
   const cards = LEVELS.map((lv, i) => {
     const locked = lv.id > save.unlocked;
     const s = save.stars[lv.id] || 0;
