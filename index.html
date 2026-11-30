@@ -53,10 +53,10 @@ body {
 #map text { font-family: var(--hand); }
 .shake { animation: shake .35s linear; }
 @keyframes shake { 20% { transform: translate(-3px, 1px); } 40% { transform: translate(3px, -1px); } 60% { transform: translate(-2px, 0); } 80% { transform: translate(2px, 1px); } }
-#banner { position: absolute; left: 50%; top: 6px; transform: translate(-50%, -140%); transition: transform .35s;
+#banner { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); transition: opacity .3s; visibility: hidden;
   background: #fff8e2; border: 2px solid var(--ink); padding: 4px 12px; font-size: 20px; max-width: 92%; text-align: center;
   border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; box-shadow: 2px 3px 0 rgba(42,39,35,.2); pointer-events: none; opacity: 0; }
-#banner.show { transform: translate(-50%, 0); opacity: 1; }
+#banner.show { opacity: 1; visibility: visible; }
 #toast { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); opacity: 0; transition: opacity .25s;
   background: var(--ink); color: var(--paper); padding: 4px 12px; font-size: 19px; border-radius: 12px; pointer-events: none; white-space: nowrap; }
 #toast.show { opacity: .92; }
@@ -65,6 +65,11 @@ body {
 body.debug #debug { display: block; }
 .dbg { display: none; }
 body.debug .dbg { display: inline; }
+/* ---------- Werkzeugleiste ---------- */
+#tools { display: flex; flex-wrap: wrap; gap: 2px 10px; justify-content: center; padding: 3px 8px 1px; font-size: 16px; line-height: 1.15;
+  border-top: 1.5px dashed rgba(42,39,35,.3); color: #4a453e; }
+#tools:empty { display: none; }
+#tools span { white-space: nowrap; }
 /* ---------- Leiste unten ---------- */
 #bar { display: flex; gap: 8px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); border-top: 2px solid rgba(42,39,35,.25); }
 button { font-family: var(--hand); font-size: 22px; color: var(--ink); background: #fffdf5; min-height: 44px; min-width: 44px; padding: 2px 12px;
@@ -156,6 +161,7 @@ button.primary { background: #e7f3e4; font-weight: 700; }
     <div id="toast"></div>
     <div id="debug"></div>
   </div>
+  <div id="tools"></div>
   <footer id="bar">
     <button id="b-menu">☰ Menü</button>
     <button id="b-pause">⏸ Pause</button>
@@ -251,15 +257,17 @@ const LEVELS = [
     id: 1,
     name: 'Erste Schicht',
     intro: 'Erste Schicht. Die grauen Leitungen kommen gerade aus der Wartung.',
-    duration: 150,                              // Sekunden
+    duration: 140,                              // Sekunden
     actions: ['toggle'],
     off: ['LEI-FRA', 'HH-LEI', 'HAN-LEI'],      // grau: "nach Wartung"
     hidden: UMWEG,                              // Umweg gibt's erst später
     locked: ['NSW-HH'],                         // nicht schaltbar
-    wind: [[0, 0.5], [60, 0.66], [150, 0.7]],   // Windfaktor über die Zeit
-    load: [[0, 0.9], [90, 1.04], [150, 1.1]],   // Lastfaktor über die Zeit
+    wind: [[0, 0.52], [25, 0.66], [140, 0.7]],  // Windfaktor über die Zeit
+    load: [[0, 0.92], [40, 1.03], [140, 1.1]],  // Lastfaktor über die Zeit
     events: [
-      { t: 90, type: 'wind', mult: 1.4, ramp: 12, tip: 'twist', tipDelay: 7,
+      { t: 35, type: 'wartung', line: 'HAN-FRA', dur: 25, warnLead: 5, tipAtWarn: true,
+        warn: 'Netzbetrieb: Hannover–Frankfurt muss gleich in die Wartung' },
+      { t: 75, type: 'wind', mult: 1.4, ramp: 10, tip: 'twist', tipDelay: 7,
         warn: 'Wetterdienst: Der Wind im Norden frischt auf' },
     ],
     tips: [{ t: 1.5, id: 'engpass' }],
@@ -271,17 +279,18 @@ const LEVELS = [
     intro: 'Alle Leitungen an. Der Wetterbericht sagt: windig. Sehr windig.',
     duration: 150,
     actions: ['toggle', 'redispatch'],
+    gens: { 'HH-coal': { pmin: 0 } },   // Hamburg darf ganz runter
     off: [],
     hidden: UMWEG,
     locked: ['NSW-HH', 'STU-MUC', 'HAN-LEI'],   // Baustelle
     wind: [[0, 0.5], [150, 0.55]],
     load: [[0, 1.0], [150, 1.05]],
     events: [
-      { t: 30, type: 'starkwind', mult: 1.75, ramp: 10, warn: 'Wetterdienst: Sturmtief im Anmarsch' },
+      { t: 30, type: 'starkwind', mult: 1.6, ramp: 10, warn: 'Wetterdienst: Sturmtief im Anmarsch' },
     ],
     tips: [{ t: 1.5, id: 'kupferplatte', target: { node: 'STU' } }],
     stars: [
-      { metric: 'cost', label: 'Kosten', unit: '€', thresholds: [160000, 300000] },
+      { metric: 'cost', label: 'Kosten', unit: '€', thresholds: [100000, 200000] },
       { metric: 'overTime', label: 'Zeit über 100 %', unit: 's', thresholds: [8, 25] },
     ],
   },
@@ -549,6 +558,19 @@ function step(sim, dt) {
   // geskriptete Events mit Sofortwirkung
   (sim.level.events || []).forEach((ev, i) => {
     if (ev.type === 'phasenschieber' && !sim.ps && sim.t >= ev.t) { phasenschieber(sim); happened.push({ type: 'phasenschieber' }); }
+    if (ev.type === 'wartung') {
+      const l = sim.lines.find(x => x.id === ev.line);
+      if (!sim.firedEvents.has('w' + i) && sim.t >= ev.t) {
+        sim.firedEvents.add('w' + i);
+        l.wasLocked = l.locked; l.status = 'maint'; l.locked = true; l.overT = 0; l.maintEnd = ev.t + ev.dur;
+        happened.push({ type: 'wartung', line: l.id });
+      }
+      if (sim.firedEvents.has('w' + i) && !sim.firedEvents.has('we' + i) && sim.t >= ev.t + ev.dur) {
+        sim.firedEvents.add('we' + i);
+        l.status = 'on'; l.locked = l.wasLocked; l.overT = 0;
+        happened.push({ type: 'wartungEnde', line: l.id });
+      }
+    }
   });
   solve(sim);
   let anyOver = false;
@@ -600,14 +622,16 @@ const TIPS = {
                  how: 'Tippe auf eine graue Leitung, um sie zuzuschalten. Nochmal tippen schaltet sie wieder ab.' },
   twist:       { title: 'Strom hat keinen Plan', text: 'Strom fragt nicht nach dem Weg. Er nimmt alle gleichzeitig – auch die, die gerade schon voll sind.',
                  how: 'Probier Kombinationen. Manchmal hilft es, eine Leitung abzuschalten.' },
+  wartung:     { title: 'Wartung', text: 'Leitungen brauchen auch mal Pflege. Leider fragt die Wartung nicht, ob es gerade passt.',
+                 how: 'Die Leitung fällt gleich für 25 s weg. Schaffe dem Strom vorher einen anderen Weg.' },
   ausfall:     { title: 'Leitungsausfall', text: 'Eine überlastete Leitung schaltet sich selbst ab, bevor sie durchhängt. Ihre Last verschwindet aber nicht – sie zieht nur um.',
                  how: 'Nach 10 s Abkühlen kannst du sie per Tipp wieder zuschalten.' },
-  lol:         { title: 'Strom fehlt!', text: 'Wenn Strom fehlt, sinkt die Frequenz. Ein paar Sekunden hält das Netz das aus. Danach wird\'s dunkel.',
+  lol:         { title: 'Strom fehlt!', text: 'Wenn Strom fehlt, sinkt die Frequenz – und zwar überall im Netz gleichzeitig. Ein paar Sekunden hält das Netz das aus. Danach wird\'s dunkel.',
                  how: 'Verbinde abgeschnittene Städte schnell wieder mit dem Netz.' },
   kupferplatte:{ title: 'Die Kupferplatte', text: 'Der Strommarkt tut so, als wäre Deutschland eine Kupferplatte. Dein Job ist es, ihm hinterherzuräumen.',
                  how: 'Der Markt nimmt immer den billigsten Strom zuerst: Wind, dann Kohle, zuletzt Gas – egal, wo er erzeugt wird.' },
   redispatch:  { title: 'Strom verschieben', text: 'Das nennt sich Redispatch: Oben runter, unten rauf. Kostet Geld, weil beide Kraftwerke gerne gefragt worden wären.',
-                 how: 'Ziehe von einem Kohlekraftwerk im Norden/Osten zu einem Gaskraftwerk im Süden und halte fest. Andersrum ziehen nimmt es zurück.' },
+                 how: 'Ziehe von einem Kohlekraftwerk zu einem Gaskraftwerk im Süden und halte fest. Grüner Pfeil = hilft, roter = macht\'s schlimmer. Andersrum ziehen nimmt es zurück.' },
   starkwind:   { title: 'Starkwind', text: 'Gute Nachricht: viel Ökostrom. Schlechte Nachricht: am falschen Ende des Landes.' },
   abregeln:    { title: 'Wind abregeln', text: 'Der sauberste Strom ist der, den man nicht abschalten muss. Manchmal muss man trotzdem. Den Ersatz liefert dann Gas – das merkt die CO₂-Bilanz.',
                  how: 'Tippe auf einen Windpark: −25 % pro Tipp. Lange drücken setzt zurück.' },
@@ -619,6 +643,14 @@ const TIPS = {
   gaensebraten:{ title: 'Gänsebratenspitze', text: 'Weihnachten, 11 Uhr: Millionen Backöfen heizen gleichzeitig vor. Das Netz ist der einzige Gast, der beim Festessen nicht entspannt ist.' },
   reserve:     { title: 'Reserve-Gas', text: 'Alte Kraftwerke, die eigentlich in Rente sind. Teuer, dreckig, langsam beim Aufstehen – aber da, wenn\'s brennt.',
                  how: 'Halte ein Reservekraftwerk gedrückt, bis der Ring voll ist. Ab dann läuft es – und kostet. Zu früh ist teuer, zu spät ist dunkel.' },
+};
+// Werkzeugleiste: was man im Level tun kann
+const TOOL_TEXT = {
+  toggle: '👆 Leitung antippen: an/aus',
+  redispatch: '✋ Kohle → Gas ziehen',
+  curtail: '💨 Windpark antippen: abregeln',
+  umweg: '🌍 Umweg-Leitung antippen',
+  reserve: '🔥 Reserve gedrückt halten',
 };
 // Welche Pop-outs gehören zu welcher Aktion (erscheinen beim ersten Engpass)
 const ACTION_TIPS = { toggle: 'zuschalten', redispatch: 'redispatch', umweg: 'umweg', curtail: 'abregeln' };
@@ -955,6 +987,12 @@ function renderSim(sim, dt) {
       v.flow.setAttribute('stroke-width', (w * 0.5).toFixed(2));
       v.label.textContent = Math.round(r * 100) + ' %';
       v.cross.setAttribute('opacity', 0);
+    } else if (l.status === 'maint') {
+      col = '#8d877c'; w = 1.0;
+      v.main.setAttribute('stroke-dasharray', '0.8 1.2');
+      v.flow.setAttribute('opacity', 0);
+      v.label.textContent = '🔧 ' + Math.max(0, Math.ceil(l.maintEnd - sim.t)) + ' s';
+      v.cross.setAttribute('opacity', 0);
     } else if (l.status === 'off') {
       col = '#a5a097'; w = 1.0;
       v.main.setAttribute('stroke-dasharray', '1.6 1.4');
@@ -1059,7 +1097,7 @@ function renderSim(sim, dt) {
     view.trustBar.setAttribute('fill', sim.trust > 0.5 ? '#3b9a4c' : sim.trust > 0.25 ? '#e2b021' : '#d23b2e');
     view.trustLab.textContent = sim.ps ? '⛔ Phasenschieber' : '';
   }
-  for (const l of sim.lines) { const v = view.lines[l.id]; if (v && v.lock) v.lock.setAttribute('opacity', l.locked ? 1 : 0); }
+  for (const l of sim.lines) { const v = view.lines[l.id]; if (v && v.lock) v.lock.setAttribute('opacity', l.locked && l.status !== 'maint' ? 1 : 0); }
 }
 
 function renderParticles(dt) {
@@ -1101,6 +1139,51 @@ const tipQueue = [];
 let flags = new Set();
 let debugOn = false;
 
+// Konkreter Tipp: probiert alle erlaubten Aktionen kurz aus und nennt die beste
+function suggest() {
+  const worst = () => Math.max(0, ...sim.lines.filter(l => l.status === 'on').map(l => l.ratio) ) + (sim.lolMW > 1 ? 5 : 0);
+  const base = worst();
+  let best = null;
+  const consider = (gain, text, target) => { if (gain > 0.01 && (!best || gain > best.gain)) best = { gain, text, target }; };
+  if (has('toggle')) for (const l of sim.lines) {
+    if (l.hidden || l.locked || UMWEG.includes(l.id) || (l.status !== 'on' && l.status !== 'off')) continue;
+    const old = l.status; l.status = old === 'on' ? 'off' : 'on'; solve(sim);
+    const islands = sim.islands.filter(i => i.some(n => !NODES[n].foreign)).length;
+    const after = worst() + (islands > 1 ? 5 : 0);
+    l.status = old; solve(sim);
+    consider(base - after, `Tipp: ${lineName(l.id)} ${old === 'on' ? 'abschalten' : 'zuschalten'}`, { lines: [l.id] });
+  }
+  if (has('redispatch')) { const b = bestPair(); if (b) consider(b.e, `Tipp: Ziehe von ${NODES[b.a.node].name} nach ${NODES[b.b.node].name}`, { nodes: [b.a.node, b.b.node] }); }
+  if (has('umweg') && !sim.ps && !umwegOpen(sim)) {
+    setUmweg(sim, true); const after = worst(); setUmweg(sim, false);
+    consider(base - after, 'Tipp: Öffne den Umweg über PL/CZ', { lines: UMWEG });
+  }
+  if (has('curtail')) for (const g of sim.gens.filter(g => g.type === 'wind' && g.curtail < 1)) {
+    const old = g.curtail; setCurtail(sim, g.id, old + 0.25); const after = worst(); setCurtail(sim, g.id, old);
+    consider((base - after) * 0.8, `Tipp: Regle ${NODES[g.node].name} ab (antippen)`, { nodes: [g.node] });
+  }
+  return best;
+}
+let lastAction = 0, lastHint = -99;
+function noteAction() { if (sim) lastAction = sim.t; }
+function maybeHint() {
+  const red = sim.lines.some(l => l.status === 'on' && l.ratio > 1 && l.overT > 1.5);
+  if (!red || sim.t - lastAction < 3 || sim.t - lastHint < 10) return;
+  lastHint = sim.t;
+  const s = suggest();
+  if (!s) return;
+  showBanner(s.text, 5);
+  flashTargets(s.target);
+}
+function flashTargets(t) {
+  const pts = [];
+  (t.lines || []).forEach(id => view.lines[id] && pts.push(view.lines[id].geo.mid));
+  (t.nodes || []).forEach(id => pts.push([NODES[id].x, NODES[id].y]));
+  const g = el('g', {}, view.gTop);
+  pts.forEach(([x, y]) => el('circle', { cx: x, cy: y, r: 5, class: 'pulse-ring', style: 'stroke:#2f6fb5' }, g));
+  setTimeout(() => g.remove(), 4000);
+}
+
 function startLevel(idx) {
   const level = LEVELS[idx];
   sim = createSim(level);
@@ -1113,6 +1196,8 @@ function startLevel(idx) {
   buildMap(sim);
   resetInput();
   $('lvlname').textContent = `${level.id} · ${level.name}`;
+  $('tools').innerHTML = level.actions.map(a => `<span>${TOOL_TEXT[a]}</span>`).join('');
+  lastAction = 0; lastHint = -99;
   state = 'play'; paused = false;
   hideOverlay();
   $('banner').classList.remove('show');
@@ -1127,7 +1212,7 @@ function tick() {
     const lead = ev.warnLead || 3;
     if (ev.warn && !flags.has('warn' + i) && sim.t >= ev.t - lead && !(ev.type === 'phasenschieber' && sim.ps)) { flags.add('warn' + i); showBanner(ev.warn, lead + 6); }
     const tipId = ev.tip || ev.type;
-    if (TIPS[tipId] && !flags.has('tip' + i) && sim.t >= (ev.tipAtWarn ? ev.t - lead : ev.t + (ev.tipDelay || 0))) { flags.add('tip' + i); queueTip(tipId, eventTarget(ev.type)); }
+    if (TIPS[tipId] && !flags.has('tip' + i) && sim.t >= (ev.tipAtWarn ? ev.t - lead : ev.t + (ev.tipDelay || 0))) { flags.add('tip' + i); queueTip(tipId, eventTarget(ev)); }
   });
   (lv.tips || []).forEach((tp, i) => {
     if (!flags.has('lt' + i) && sim.t >= tp.t) { flags.add('lt' + i); queueTip(tp.id, tp.target); }
@@ -1139,7 +1224,10 @@ function tick() {
     for (const a of lv.actions) if (ACTION_TIPS[a]) queueTip(ACTION_TIPS[a], actionTarget(a));
   }
   if (sim.lolMW > 1 && !flags.has('lol')) { flags.add('lol'); queueTip('lol', { hud: 'c-lol' }); }
+  if (state === 'play') maybeHint();
   for (const h of happened) {
+    if (h.type === 'wartung') showToast(`Wartung: ${lineName(h.line)} ist weg`);
+    if (h.type === 'wartungEnde') showToast(`${lineName(h.line)} ist zurück am Netz`);
     if (h.type === 'phasenschieber') {
       showBanner('PL/CZ schalten Phasenschieber ein – Umweg gesperrt!', 6);
       queueTip('phasenschieber', { lines: UMWEG });
@@ -1161,14 +1249,17 @@ function tick() {
   }
 }
 
+const lineName = id => { const l = LINES.find(x => x.id === id); return `${NODES[l.a].name}–${NODES[l.b].name}`; };
 function actionTarget(a) {
   if (a === 'toggle') { const off = sim.lines.filter(l => l.status === 'off' && !l.hidden && !l.locked && !UMWEG.includes(l.id)).map(l => l.id); return off.length ? { lines: off } : null; }
-  if (a === 'redispatch') return { nodes: ['HH', 'LEI', 'STU', 'MUC'] };
+  if (a === 'redispatch') { const b = bestPair(); return b ? { nodes: [b.a.node, b.b.node] } : null; }
   if (a === 'curtail') return { nodes: ['NSW'] };
   if (a === 'umweg') return { lines: UMWEG };
   return null;
 }
-function eventTarget(type) {
+function eventTarget(ev) {
+  const type = ev.type;
+  if (type === 'wartung') return { lines: [ev.line] };
   if (type === 'starkwind' || type === 'dunkelflaute') return { nodes: ['NSW', 'HH'] };
   if (type === 'gaensebraten') return { nodes: ['STU', 'MUC', 'FRA'] };
   if (type === 'phasenschieber') return { lines: UMWEG };
@@ -1468,6 +1559,7 @@ svg.addEventListener('pointermove', e => {
 
 function endPointer() {
   const d = input.down;
+  if (d) noteAction();
   if (d && !input.drag && !d.long) {
     if (has('curtail') && windGenAt(d.node)) {
       const g = windGenAt(d.node);
@@ -1485,6 +1577,26 @@ svg.addEventListener('pointercancel', resetInput);
 function hintNode(n) {
   if (has('redispatch') && srcGenAt(n)) return showToast('Ziehe von hier zu einem Gaskraftwerk im Süden.');
   if (has('redispatch') && gasGenAt(n)) return showToast('Gaskraftwerk: Ziehe von einem Kohlekraftwerk hierher.');
+}
+
+// Was würde ein Schritt Redispatch bewirken? (> 0: hilft, < 0: schadet)
+function rdPreview(fromId, toId, mw) {
+  const worst = () => Math.max(0, ...sim.lines.filter(l => l.status === 'on').map(l => l.ratio));
+  const before = worst();
+  const saved = sim.rd.map(p => ({ ...p }));
+  const moved = addRedispatch(sim, fromId, toId, mw);
+  const after = worst();
+  sim.rd = saved; solve(sim);
+  return moved ? before - after : 0;
+}
+function bestPair() {
+  let best = null;
+  for (const a of sim.gens.filter(g => g.type === 'coal' || g.type === 'lignite'))
+    for (const b of sim.gens.filter(g => g.type === 'gas')) {
+      const e = rdPreview(a.id, b.id, 200);
+      if (!best || e > best.e) best = { a, b, e };
+    }
+  return best;
 }
 
 // Wird jeden Frame aufgerufen, solange das Spiel läuft
@@ -1505,6 +1617,11 @@ function updateInput(dt) {
   }
   const dr = input.drag;
   if (!dr) { view.drag.setAttribute('opacity', 0); return; }
+  if (dr.mode && dr.mode > 0 && dr.previewFor !== dr.target + dr.total) {
+    dr.previewFor = dr.target + dr.total;
+    dr.effect = rdPreview(srcGenAt(dr.from).id, gasGenAt(dr.target).id, RULES.RD_STEP_MW);
+  }
+  if (!dr.mode) dr.previewFor = null;
   if (dr.mode) {
     dr.acc += dt;
     while (dr.acc >= RULES.RD_STEP_S) {
@@ -1512,6 +1629,7 @@ function updateInput(dt) {
       const from = dr.mode > 0 ? srcGenAt(dr.from) : srcGenAt(dr.target);
       const to = dr.mode > 0 ? gasGenAt(dr.target) : gasGenAt(dr.from);
       const moved = addRedispatch(sim, from.id, to.id, dr.mode * RULES.RD_STEP_MW);
+      noteAction();
       dr.total += Math.round(moved);
       dr.maxed = moved === 0;
       if (dr.maxed) break;
@@ -1523,15 +1641,24 @@ function updateInput(dt) {
   const mx = (A.x + end.x) / 2 + (end.y - A.y) * 0.1, my = (A.y + end.y) / 2 - (end.x - A.x) * 0.1;
   view.drag.setAttribute('opacity', 1);
   view.dragPath.setAttribute('d', `M${A.x} ${A.y} Q${mx.toFixed(2)} ${my.toFixed(2)} ${end.x.toFixed(2)} ${end.y.toFixed(2)}`);
-  view.dragPath.setAttribute('stroke', dr.mode > 0 ? '#c0661c' : dr.mode < 0 ? '#2f6fb5' : '#2a2723');
+  const eff = dr.mode > 0 ? dr.effect || 0 : 0;
+  const verdict = dr.mode > 0 ? (eff > 0.003 ? 'good' : eff < -0.003 ? 'bad' : 'meh') : null;
+  view.dragPath.setAttribute('stroke', verdict === 'good' ? '#3b9a4c' : verdict === 'bad' ? '#d23b2e' : dr.mode > 0 ? '#c0661c' : dr.mode < 0 ? '#2f6fb5' : '#2a2723');
   view.dragPath.setAttribute('stroke-dasharray', dr.mode ? 'none' : '2 1.5');
   view.dragLab.setAttribute('x', mx.toFixed(2)); view.dragLab.setAttribute('y', (my - 2).toFixed(2));
-  view.dragLab.textContent = dr.maxed ? 'Maximum!' : dr.total ? `${dr.total > 0 ? '+' : '−'}${Math.abs(dr.total)} MW` : dr.mode ? '…' : 'zum Gaskraftwerk ziehen';
+  const mwTxt = dr.total ? `${dr.total > 0 ? '+' : '−'}${Math.abs(dr.total)} MW` : '';
+  view.dragLab.textContent = dr.maxed ? `${mwTxt} – Maximum!`
+    : verdict === 'good' ? `${mwTxt} hilft ✓`.trim()
+    : verdict === 'bad' ? `${mwTxt} macht's schlimmer ✗`.trim()
+    : verdict === 'meh' ? `${mwTxt} bringt kaum was`.trim()
+    : dr.mode < 0 ? `${mwTxt} zurück`.trim() : 'zum Gaskraftwerk ziehen';
+  view.dragLab.setAttribute('fill', verdict === 'good' ? '#2b7a3a' : verdict === 'bad' ? '#d23b2e' : '#2a2723');
   view.dragRing.setAttribute('opacity', dr.target ? 1 : 0);
   if (dr.target) { view.dragRing.setAttribute('cx', NODES[dr.target].x); view.dragRing.setAttribute('cy', NODES[dr.target].y); }
 }
 
 function onTapLine(l) {
+  noteAction();
   const names = `${NODES[l.a].name} – ${NODES[l.b].name}`;
   if (UMWEG.includes(l.id)) {
     if (!has('umweg')) return showToast('Der Umweg ist hier noch kein Thema.');
@@ -1541,6 +1668,7 @@ function onTapLine(l) {
     return showToast(open ? 'Umweg über PL/CZ offen' : 'Umweg wieder zu');
   }
   if (!has('toggle')) return showToast('Schalten ist hier noch gesperrt.');
+  if (l.status === 'maint') return showToast(`In Wartung – noch ${Math.ceil(l.maintEnd - sim.t)} s`);
   if (l.locked) return showToast(l.id === 'NSW-HH' ? 'Diese Leitung bleibt an. Der Windpark braucht sie.' : 'Baustelle – diese Leitung bleibt, wie sie ist.');
   if (l.status === 'on') { l.status = 'off'; l.overT = 0; showToast(`${names}: aus`); }
   else if (l.status === 'off') { l.status = 'on'; showToast(`${names}: an`); }
