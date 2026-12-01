@@ -257,21 +257,27 @@ const LEVELS = [
     id: 1,
     name: 'Erste Schicht',
     intro: 'Erste Schicht. Die grauen Leitungen kommen gerade aus der Wartung.',
-    duration: 140,                              // Sekunden
+    duration: 96,                               // Sekunden – alle 16 s passiert etwas
     actions: ['toggle'],
     off: ['LEI-FRA', 'HH-LEI', 'HAN-LEI'],      // grau: "nach Wartung"
     hidden: UMWEG,                              // Umweg gibt's erst später
     locked: ['NSW-HH'],                         // nicht schaltbar
-    wind: [[0, 0.52], [25, 0.66], [140, 0.7]],  // Windfaktor über die Zeit
-    load: [[0, 0.92], [40, 1.03], [140, 1.1]],  // Lastfaktor über die Zeit
+    wind: [[0, 0.55], [12, 0.62], [96, 0.62]],  // Windfaktor über die Zeit (sanfter Start)
+    load: [[0, 0.9], [12, 1.0], [96, 1.03]],    // Lastfaktor über die Zeit
+    // Gefunden per Suche (scratch/eventsearch.js): jedes Ereignis verlangt eine neue Schaltung
     events: [
-      { t: 35, type: 'wartung', line: 'HAN-FRA', dur: 25, warnLead: 5, tipAtWarn: true,
-        warn: 'Netzbetrieb: Hannover–Frankfurt muss gleich in die Wartung' },
-      { t: 75, type: 'wind', mult: 1.35, ramp: 10, tip: 'twist', tipDelay: 7,
-        warn: 'Wetterdienst: Der Wind im Norden frischt auf' },
+      { t: 16, type: 'wind', mult: 1.45, ramp: 4, warn: 'Wetterdienst: Böenfront über der Nordsee' },
+      { t: 32, type: 'kraftwerk', gen: 'LEI-lig', dur: 16, warnLead: 1.5, tip: 'kraftwerk', target: { nodes: ['LEI'] },
+        warn: 'Störung: Braunkohleblock Leipzig schaltet sich ab!' },
+      { t: 48, type: 'wartung', line: 'HAN-RUH', dur: 16, warnLead: 5, tipAtWarn: true,
+        warn: 'Netzbetrieb: Hannover–Ruhr muss gleich in die Wartung' },
+      { t: 64, type: 'kraftwerk', gen: 'RUH-coal', dur: 16, warnLead: 1.5, tip: 'twist', tipDelay: 4,
+        warn: 'Störung: Kohlekraftwerk Rhein-Ruhr fällt aus!' },
+      { t: 80, type: 'kraftwerk', gen: 'LEI-lig', dur: 16, warnLead: 1.5,
+        warn: 'Störung: Der Leipziger Block stolpert schon wieder!' },
     ],
     tips: [{ t: 1.5, id: 'engpass' }],
-    stars: [{ metric: 'overTime', label: 'Zeit über 100 %', unit: 's', thresholds: [3, 15] }],
+    stars: [{ metric: 'overTime', label: 'Zeit über 100 %', unit: 's', thresholds: [4, 12] }],
   },
   {
     id: 2,
@@ -382,7 +388,7 @@ const genById = (sim, id) => sim.gens.find(g => g.id === id);
 
 // Wirkung aller Events zum Zeitpunkt t
 function eventEffects(sim) {
-  const eff = { windMult: 1, addLoad: {} };
+  const eff = { windMult: 1, addLoad: {}, genOut: new Set() };
   for (const ev of sim.level.events || []) {
     if (sim.t < ev.t) continue;
     const ramp = ev.ramp || 10;
@@ -393,6 +399,7 @@ function eventEffects(sim) {
       eff.windMult *= 1 + (mult - 1) * e;
     }
     if (ev.add) for (const n in ev.add) eff.addLoad[n] = (eff.addLoad[n] || 0) + ev.add[n] * e;
+    if (ev.type === 'kraftwerk' && (ev.dur == null || sim.t < ev.t + ev.dur)) eff.genOut.add(ev.gen);   // Kraftwerksausfall
   }
   return eff;
 }
@@ -440,7 +447,7 @@ function solve(sim) {
     sim.nodeLoad[n] = (LOADS[n] || 0) * lf * (1 + 0.01 * Math.sin(sim.t * 0.5 + n.length)) + (eff.addLoad[n] || 0);
   }
   for (const g of sim.gens) {
-    g.avail = g.type === 'wind' ? g.pmax * clamp(sim.windF, 0, 1.2) : g.type === 'reserve' ? (g.started ? g.pmax : 0) : g.pmax;
+    g.avail = eff.genOut.has(g.id) ? 0 : g.type === 'wind' ? g.pmax * clamp(sim.windF, 0, 1.2) : g.type === 'reserve' ? (g.started ? g.pmax : 0) : g.pmax;
   }
   const islands = findIslands(sim);
   sim.islands = islands;
@@ -558,16 +565,23 @@ function step(sim, dt) {
   // geskriptete Events mit Sofortwirkung
   (sim.level.events || []).forEach((ev, i) => {
     if (ev.type === 'phasenschieber' && !sim.ps && sim.t >= ev.t) { phasenschieber(sim); happened.push({ type: 'phasenschieber' }); }
+    if (ev.type === 'blitz' && !sim.firedEvents.has('b' + i) && sim.t >= ev.t) {
+      // Blitzeinschlag: Leitung fällt sofort aus und muss abkühlen
+      sim.firedEvents.add('b' + i);
+      const l = sim.lines.find(x => x.id === ev.line);
+      l.status = 'failed'; l.coolT = ev.cool || COOLDOWN_S; l.overT = 0;
+      happened.push({ type: 'fail', line: l.id, blitz: true });
+    }
     if (ev.type === 'wartung') {
       const l = sim.lines.find(x => x.id === ev.line);
       if (!sim.firedEvents.has('w' + i) && sim.t >= ev.t) {
         sim.firedEvents.add('w' + i);
-        l.wasLocked = l.locked; l.status = 'maint'; l.locked = true; l.overT = 0; l.maintEnd = ev.t + ev.dur;
+        l.wasLocked = l.locked; l.prevStatus = l.status === 'on' ? 'on' : 'off'; l.status = 'maint'; l.locked = true; l.overT = 0; l.maintEnd = ev.t + ev.dur;
         happened.push({ type: 'wartung', line: l.id });
       }
       if (sim.firedEvents.has('w' + i) && !sim.firedEvents.has('we' + i) && sim.t >= ev.t + ev.dur) {
         sim.firedEvents.add('we' + i);
-        l.status = 'on'; l.locked = l.wasLocked; l.overT = 0;
+        l.status = l.prevStatus || 'on'; l.locked = l.wasLocked; l.overT = 0;
         happened.push({ type: 'wartungEnde', line: l.id });
       }
     }
@@ -622,6 +636,8 @@ const TIPS = {
                  how: 'Tippe auf eine graue Leitung, um sie zuzuschalten. Nochmal tippen schaltet sie wieder ab.' },
   twist:       { title: 'Strom hat keinen Plan', text: 'Strom fragt nicht nach dem Weg. Er nimmt alle gleichzeitig – auch die, die gerade schon voll sind.',
                  how: 'Probier Kombinationen. Manchmal hilft es, eine Leitung abzuschalten.' },
+  kraftwerk:   { title: 'Kraftwerksausfall', text: 'Ein Kraftwerk geht vom Netz. Der Markt ersetzt es sofort – nur leider woanders. Und schon fließt der Strom ganz andere Wege.',
+                 how: 'Schau, welche Leitung jetzt rot wird, und schalte um. Was eben noch richtig war, kann jetzt falsch sein.' },
   wartung:     { title: 'Wartung', text: 'Leitungen brauchen auch mal Pflege. Leider fragt die Wartung nicht, ob es gerade passt.',
                  how: 'Die Leitung fällt gleich für 25 s weg. Schaffe dem Strom vorher einen anderen Weg.' },
   ausfall:     { title: 'Leitungsausfall', text: 'Eine überlastete Leitung schaltet sich selbst ab, bevor sie durchhängt. Ihre Last verschwindet aber nicht – sie zieht nur um.',
@@ -1150,7 +1166,9 @@ function suggest() {
     const t0 = sim.t;
     const ahead = () => {
       let w = 0;
-      for (const dt of [0, 8, 16]) {
+      // nur bis kurz vor das nächste Ereignis – das kann der Spieler ja nicht wissen
+      const nextEv = Math.min(...(sim.level.events || []).map(e => e.t).filter(t => t > t0 + 0.5), t0 + 16);
+      for (const dt of [0, 4, 8, 12, 16].filter(d => t0 + d < nextEv - 0.5 || d === 0)) {
         sim.t = t0 + dt; solve(sim);
         const islands = sim.islands.filter(i => i.some(n => !NODES[n].foreign)).length;
         w = Math.max(w, worst() + (islands > 1 ? 5 : 0));
@@ -1173,7 +1191,7 @@ function suggest() {
     const single = pick;
     if (!single || single.w > 0.95) for (let i = 0; i < cands.length; i++) for (let j = i + 1; j < cands.length; j++) tryCombo([cands[i], cands[j]]);
     solve(sim);
-    if (pick) consider(base - pick.w, 'Tipp: ' + pick.text, { lines: pick.lines });
+    if (pick) consider(Math.max(base - pick.w, 0.011), 'Tipp: ' + pick.text, { lines: pick.lines });
   }
   if (has('redispatch')) { const b = bestPair(); if (b) consider(b.e, `Tipp: Ziehe von ${NODES[b.a.node].name} nach ${NODES[b.b.node].name}`, { nodes: [b.a.node, b.b.node] }); }
   if (has('umweg') && !sim.ps && !umwegOpen(sim)) {
@@ -1281,6 +1299,8 @@ function actionTarget(a) {
 }
 function eventTarget(ev) {
   const type = ev.type;
+  if (ev.target) return ev.target;
+  if (type === 'kraftwerk') return { nodes: [GENS.find(g => g.id === ev.gen).node] };
   if (type === 'wartung') return { lines: [ev.line] };
   if (type === 'starkwind' || type === 'dunkelflaute') return { nodes: ['NSW', 'HH'] };
   if (type === 'gaensebraten') return { nodes: ['STU', 'MUC', 'FRA'] };
