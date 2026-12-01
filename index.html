@@ -267,7 +267,7 @@ const LEVELS = [
     events: [
       { t: 35, type: 'wartung', line: 'HAN-FRA', dur: 25, warnLead: 5, tipAtWarn: true,
         warn: 'Netzbetrieb: Hannover–Frankfurt muss gleich in die Wartung' },
-      { t: 75, type: 'wind', mult: 1.4, ramp: 10, tip: 'twist', tipDelay: 7,
+      { t: 75, type: 'wind', mult: 1.35, ramp: 10, tip: 'twist', tipDelay: 7,
         warn: 'Wetterdienst: Der Wind im Norden frischt auf' },
     ],
     tips: [{ t: 1.5, id: 'engpass' }],
@@ -1145,13 +1145,35 @@ function suggest() {
   const base = worst();
   let best = null;
   const consider = (gain, text, target) => { if (gain > 0.01 && (!best || gain > best.gain)) best = { gain, text, target }; };
-  if (has('toggle')) for (const l of sim.lines) {
-    if (l.hidden || l.locked || UMWEG.includes(l.id) || (l.status !== 'on' && l.status !== 'off')) continue;
-    const old = l.status; l.status = old === 'on' ? 'off' : 'on'; solve(sim);
-    const islands = sim.islands.filter(i => i.some(n => !NODES[n].foreign)).length;
-    const after = worst() + (islands > 1 ? 5 : 0);
-    l.status = old; solve(sim);
-    consider(base - after, `Tipp: ${lineName(l.id)} ${old === 'on' ? 'abschalten' : 'zuschalten'}`, { lines: [l.id] });
+  if (has('toggle')) {
+    // Vorausschau: hält die neue Schaltung auch in 8 und 16 Sekunden noch?
+    const t0 = sim.t;
+    const ahead = () => {
+      let w = 0;
+      for (const dt of [0, 8, 16]) {
+        sim.t = t0 + dt; solve(sim);
+        const islands = sim.islands.filter(i => i.some(n => !NODES[n].foreign)).length;
+        w = Math.max(w, worst() + (islands > 1 ? 5 : 0));
+      }
+      sim.t = t0; solve(sim);
+      return w;
+    };
+    const flip = l => { l.status = l.status === 'on' ? 'off' : 'on'; };
+    const cands = sim.lines.filter(l => !l.hidden && !l.locked && !UMWEG.includes(l.id) && (l.status === 'on' || l.status === 'off'));
+    const verb = l => `${lineName(l.id)} ${l.status === 'on' ? 'abschalten' : 'zuschalten'}`;
+    let pick = null;
+    const tryCombo = combo => {
+      const text = combo.map(verb).join(' und ');
+      combo.forEach(flip); const w = ahead(); combo.forEach(flip);
+      // weniger Schaltungen sind besser: Zweier-Kombi nur, wenn sie deutlich mehr bringt
+      const score = w + (combo.length - 1) * 0.04;
+      if (!pick || score < pick.score) pick = { score, w, text, lines: combo.map(l => l.id) };
+    };
+    cands.forEach(a => tryCombo([a]));
+    const single = pick;
+    if (!single || single.w > 0.95) for (let i = 0; i < cands.length; i++) for (let j = i + 1; j < cands.length; j++) tryCombo([cands[i], cands[j]]);
+    solve(sim);
+    if (pick) consider(base - pick.w, 'Tipp: ' + pick.text, { lines: pick.lines });
   }
   if (has('redispatch')) { const b = bestPair(); if (b) consider(b.e, `Tipp: Ziehe von ${NODES[b.a.node].name} nach ${NODES[b.b.node].name}`, { nodes: [b.a.node, b.b.node] }); }
   if (has('umweg') && !sim.ps && !umwegOpen(sim)) {

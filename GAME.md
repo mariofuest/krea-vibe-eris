@@ -26,13 +26,13 @@ Shared notes for this team and its AI agents. Agents: read this at the start of 
 ## Status
 - Etappe 1 + 2 fertig: 4 Level, alle Aktionen und Events, Ergebniskarte mit Sternen, Levelauswahl, localStorage.
 - Balancing per Simulations-Bot (scratch): ohne Eingreifen Blackout in jedem Level; Bot schafft alle.
-  - L1 (140 s): ~12 s Hamburg–Leipzig an; Wartung Hannover–Frankfurt 35–60 s → Leipzig–Frankfurt an; Twist (75 s) → Stuttgart–München aus. Hannover–Leipzig ist die Falle.
+  - L1 (140 s): Musterlösung = 3 Schaltungen, danach stabil: ~14 s Hamburg–Leipzig an; zur Wartung (35 s) Leipzig–Frankfurt an; Twist (75 s, Wind ×1,35) → Stuttgart–München aus (dann 87 %). Hannover–Leipzig ist die Falle. Nach dem Twist hält nur HAN-LEI aus + STU-MUC aus.
   - L2: Toggles allein reichen nicht (STU–MUC, HAN–LEI gesperrt). Nur Hamburg→Süd-Gas hilft wirklich (HH-Kohle darf in L2 auf 0); von Leipzig verschieben macht es schlimmer.
   - L3: Redispatch allein → Blackout; + Umweg hält bis Phasenschieber; Abregeln nötig. Engpass Leipzig–München (Level-Override cap 1150).
   - L4: beide Reserven kurz vor der Gänsebratenspitze (~85 s) starten; nur eine → Blackout; zu früh → teuer.
 - Kosten-Skala: 1 s Spielzeit = 1 min Netzbetrieb (RULES.TIME_SCALE).
 - Etappe 3 (Feinschliff) begonnen: Level-Intros, Blackout-Abdunkeln, Sterne-Animation, kompaktes HUD. Sterne L2/L3 zählen auch Zeit über 100 % (sonst lohnt sich Fahren am Limit).
-- Hilfen: Werkzeugleiste über den Knöpfen; Ziehpfeil zeigt grün "hilft" / rot "macht's schlimmer"; nach 3 s Untätigkeit bei roter Leitung konkreter Tipp-Banner (suggest()).
+- Hilfen: Werkzeugleiste über den Knöpfen; Ziehpfeil zeigt grün "hilft" / rot "macht's schlimmer"; nach 3 s Untätigkeit bei roter Leitung konkreter Tipp-Banner (suggest(): schaut 16 s voraus, schlägt die kleinste dauerhaft haltende Schaltung vor, ggf. zwei Leitungen). Ein Bot, der nur den Tipps folgt, schafft L1 mit 3 Schaltungen.
 - Frequenz: im ganzen Netz gleich, sinkt nur bei echtem Strommangel (Loss of Load) – Nord-Süd-Engpass ist kein Frequenzproblem.
 - Nicht real auf Touch-Gerät getestet (nur Headless-Edge mit simulierten Pointer-Events).
 
