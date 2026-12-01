@@ -1491,12 +1491,17 @@ const srcGenAt = n => sim.gens.find(g => g.node === n && (g.type === 'coal' || g
 const gasGenAt = n => sim.gens.find(g => g.node === n && g.type === 'gas');
 const windGenAt = n => sim.gens.find(g => g.node === n && g.type === 'wind');
 const pxToUnits = px => px / svg.getScreenCTM().a;
+// Trifft Knoten UND ihre Kraftwerks-Symbole (Schornstein, Windrad stehen neben dem Kreis)
 function nodeAt(p, r) {
   let best = null, bd = r;
   for (const id of NODE_IDS) {
     if (NODES[id].foreign) continue;
-    const d = Math.hypot(p.x - NODES[id].x, p.y - NODES[id].y);
-    if (d < bd) { bd = d; best = id; }
+    const n = NODES[id];
+    const pts = [[n.x, n.y], ...NODE_ART[id].icons.filter(i => i[0] !== 'houses' && i[0] !== 'factory').map(([, dx, dy]) => [n.x + dx, n.y + dy - 3])];
+    for (const [x, y] of pts) {
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < bd) { bd = d; best = id; }
+    }
   }
   return best;
 }
@@ -1575,7 +1580,23 @@ svg.addEventListener('pointerup', endPointer);
 svg.addEventListener('pointercancel', resetInput);
 
 function hintNode(n) {
-  if (has('redispatch') && srcGenAt(n)) return showToast('Ziehe von hier zu einem Gaskraftwerk im Süden.');
+  if (has('redispatch') && srcGenAt(n)) {
+    // Vorführ-Pfeil zum Gaskraftwerk, das von hier aus am meisten hilft
+    let best = null;
+    for (const g of sim.gens.filter(g => g.type === 'gas')) { const e = rdPreview(srcGenAt(n).id, g.id, 200); if (!best || e > best.e) best = { g, e }; }
+    if (best) {
+      const A = NODES[n], B = NODES[best.g.node];
+      const mx = (A.x + B.x) / 2 + (B.y - A.y) * 0.1, my = (A.y + B.y) / 2 - (B.x - A.x) * 0.1;
+      const g = el('g', {}, view.gTop);
+      const path = el('path', { d: `M${A.x} ${A.y} Q${mx} ${my} ${B.x} ${B.y}`, fill: 'none', stroke: best.e > 0.003 ? '#3b9a4c' : '#c0661c',
+        'stroke-width': 0.9, 'stroke-dasharray': '2.5 1.5', 'stroke-linecap': 'round', 'marker-end': 'url(#arrowInk)' }, g);
+      el('animate', { attributeName: 'stroke-dashoffset', from: '8', to: '0', dur: '0.6s', repeatCount: 'indefinite' }, path);
+      el('text', { x: B.x, y: B.y - 7, 'font-size': 3.6, 'text-anchor': 'middle', 'font-weight': 700, fill: '#2a2723',
+        stroke: 'rgba(251,246,234,.95)', 'stroke-width': 1, 'paint-order': 'stroke' }, g).textContent = 'hierhin ziehen';
+      setTimeout(() => g.remove(), 2500);
+    }
+    return showToast('Finger auf das Kraftwerk, zum Gas ziehen, festhalten.');
+  }
   if (has('redispatch') && gasGenAt(n)) return showToast('Gaskraftwerk: Ziehe von einem Kohlekraftwerk hierher.');
 }
 
