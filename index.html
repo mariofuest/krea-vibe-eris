@@ -259,24 +259,22 @@ const LEVELS = [
     id: 1,
     name: 'Erste Schicht',
     intro: 'Erste Schicht. Die grauen Leitungen kommen gerade aus der Wartung.',
-    duration: 96,                               // Sekunden – alle 16 s passiert etwas
+    duration: 90,                               // Sekunden
     actions: ['toggle'],
     off: ['LEI-FRA', 'HH-LEI', 'HAN-LEI'],      // grau: "nach Wartung"
     hidden: UMWEG,                              // Umweg gibt's erst später
     locked: ['NSW-HH'],                         // nicht schaltbar
-    wind: [[0, 0.55], [12, 0.62], [96, 0.62]],  // Windfaktor über die Zeit (sanfter Start)
-    load: [[0, 0.9], [12, 1.0], [96, 1.03]],    // Lastfaktor über die Zeit
-    // Gefunden per Suche (scratch/eventsearch.js): jedes Ereignis verlangt eine neue Schaltung
+    failS: 8,                                   // Einstieg: Überlast hält 8 s statt 5 s
+    wind: [[0, 0.55], [12, 0.62], [90, 0.62]],  // Windfaktor über die Zeit (sanfter Start)
+    load: [[0, 0.9], [12, 1.0], [90, 1.03]],    // Lastfaktor über die Zeit
+    // Normaler Netzbetrieb, jedes Ereignis verlangt eine Umschaltung (per Suche abgestimmt)
     events: [
-      { t: 16, type: 'wind', mult: 1.45, ramp: 4, warn: 'Wetterdienst: Böenfront über der Nordsee' },
-      { t: 32, type: 'kraftwerk', gen: 'LEI-lig', dur: 16, warnLead: 1.5, tip: 'kraftwerk', target: { nodes: ['LEI'] },
-        warn: 'Störung: Braunkohleblock Leipzig schaltet sich ab!' },
-      { t: 48, type: 'wartung', line: 'HAN-RUH', dur: 16, warnLead: 5, tipAtWarn: true,
-        warn: 'Netzbetrieb: Hannover–Ruhr muss gleich in die Wartung' },
-      { t: 64, type: 'kraftwerk', gen: 'RUH-coal', dur: 16, warnLead: 1.5, tip: 'twist', tipDelay: 4,
-        warn: 'Störung: Kohlekraftwerk Rhein-Ruhr fällt aus!' },
-      { t: 80, type: 'kraftwerk', gen: 'LEI-lig', dur: 16, warnLead: 1.5,
-        warn: 'Störung: Der Leipziger Block stolpert schon wieder!' },
+      { t: 20, type: 'wartung', line: 'LEI-MUC', dur: 22, warnLead: 5, tipAtWarn: true,
+        warn: 'Netzbetrieb: Leipzig–München geht gleich in die Wartung' },
+      { t: 42, type: 'wind', mult: 1.45, ramp: 6, warnLead: 4, tip: 'twist', tipDelay: 5,
+        warn: 'Wetterdienst: Der Wind im Norden frischt auf' },
+      { t: 64, type: 'last', add: { RUH: 600 }, ramp: 3, warnLead: 4,
+        warn: 'Ruhrgebiet: Spätschicht – die Stahlwerke fahren hoch' },
     ],
     tips: [{ t: 1.5, id: 'engpass' }],
     stars: [{ metric: 'overTime', label: 'Zeit über 100 %', unit: 's', thresholds: [4, 12] }],
@@ -594,7 +592,7 @@ function step(sim, dt) {
     if (l.status === 'on') {
       if (l.ratio > 1) { l.overT += dt; anyOver = true; }
       else l.overT = Math.max(0, l.overT - dt * 1.5);
-      if (l.overT >= OVERLOAD_FAIL_S) {
+      if (l.overT >= (sim.level.failS || OVERLOAD_FAIL_S)) {
         l.status = 'failed'; l.coolT = COOLDOWN_S; l.overT = 0; l.flow = 0; l.ratio = 0;
         happened.push({ type: 'fail', line: l.id });
       }
@@ -1031,7 +1029,7 @@ function renderSim(sim, dt) {
     const over = l.status === 'on' && r > 1;
     v.glow.setAttribute('opacity', over ? (0.45 + 0.35 * Math.sin(performance.now() / 120)).toFixed(2) : 0);
     if (l.overT > 0 && l.status === 'on') {
-      const c = 2 * Math.PI * 3.4, f = clamp(l.overT / OVERLOAD_FAIL_S, 0, 1);
+      const c = 2 * Math.PI * 3.4, f = clamp(l.overT / (sim.level.failS || OVERLOAD_FAIL_S), 0, 1);
       v.ring.setAttribute('opacity', 1);
       v.ring.setAttribute('stroke-dasharray', `${(c * f).toFixed(2)} 99`);
     } else v.ring.setAttribute('opacity', 0);

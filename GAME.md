@@ -26,7 +26,7 @@ Shared notes for this team and its AI agents. Agents: read this at the start of 
 ## Status
 - Etappe 1 + 2 fertig: 4 Level, alle Aktionen und Events, Ergebniskarte mit Sternen, Levelauswahl, localStorage.
 - Balancing per Simulations-Bot (scratch): ohne Eingreifen Blackout in jedem Level; Bot schafft alle.
-  - L1 (96 s, alle 16 s ein Ereignis, jedes erzwingt eine Umschaltung – per Suche gefunden): Böenfront (16 s), Braunkohle Leipzig fällt aus (32 s), Wartung Hannover–Ruhr (48 s), Kohle Rhein-Ruhr fällt aus (64 s), Leipzig stolpert erneut (80 s). Musterlösung 7 Schaltungen. Hannover–Leipzig bleibt meist aus (Falle: zieht Strom über Hamburg–Leipzig).
+  - L1 (90 s, normaler Netzbetrieb, Überlast hält 8 s): erster Engpass ~10 s → Hamburg–Leipzig an; Wartung Leipzig–München (20 s) → Leipzig–Frankfurt an; Wind ×1,45 (42 s) → Stuttgart–München aus; Spätschicht Ruhr +600 MW (64 s) → z. B. Stuttgart–München wieder an. 4 Schaltungen, je Ereignis eine. Hannover–Leipzig bleibt aus (Falle). Keine Kraftwerksausfälle mehr in L1 (Störfälle, kein Alltag).
   - L2: Toggles allein reichen nicht (STU–MUC, HAN–LEI gesperrt). Nur Hamburg→Süd-Gas hilft wirklich (HH-Kohle darf in L2 auf 0); von Leipzig verschieben macht es schlimmer.
   - L3: Redispatch allein → Blackout; + Umweg hält bis Phasenschieber; Abregeln nötig. Engpass Leipzig–München (Level-Override cap 1150).
   - L4: beide Reserven kurz vor der Gänsebratenspitze (~85 s) starten; nur eine → Blackout; zu früh → teuer.
