@@ -27,9 +27,10 @@ Shared notes for this team and its AI agents. Agents: read this at the start of 
 - Etappe 1 + 2 fertig: 4 Level, alle Aktionen und Events, Ergebniskarte mit Sternen, Levelauswahl, localStorage.
 - Balancing per Simulations-Bot (scratch): ohne Eingreifen Blackout in jedem Level; Bot schafft alle.
   - L1 (90 s, normaler Netzbetrieb, Überlast hält 8 s): erster Engpass ~10 s → Hamburg–Leipzig an; Wartung Leipzig–München (20 s) → Leipzig–Frankfurt an; Wind ×1,45 (42 s) → Stuttgart–München aus; Spätschicht Ruhr +600 MW (64 s) → z. B. Stuttgart–München wieder an. 4 Schaltungen, je Ereignis eine. Hannover–Leipzig bleibt aus (Falle). Keine Kraftwerksausfälle mehr in L1 (Störfälle, kein Alltag).
-  - L2: Toggles allein reichen nicht (STU–MUC, HAN–LEI gesperrt). Nur Hamburg→Süd-Gas hilft wirklich (HH-Kohle darf in L2 auf 0); von Leipzig verschieben macht es schlimmer.
-  - L3: Redispatch allein → Blackout; + Umweg hält bis Phasenschieber; Abregeln nötig. Engpass Leipzig–München (Level-Override cap 1150).
-  - L4: beide Reserven kurz vor der Gänsebratenspitze (~85 s) starten; nur eine → Blackout; zu früh → teuer.
+  - L2 (100 s): Sturmtief (12 s) → Hamburg→Süd verschieben; Wartung Frankfurt–Stuttgart (34 s) → nachregeln; Orkanböen (56 s) → mehr; Sturm zieht ab (78 s) → zurücknehmen (Kosten-Sterne). Toggles allein reichen nicht.
+  - L3 (100 s): Orkan (10 s) → Umweg + etwas abregeln; Wartung Leipzig–Frankfurt (32 s) → verschieben; Phasenschieber (54 s) → stärker abregeln; Sturm lässt nach (76 s) → zurücknehmen.
+  - L4 (100 s): Dunkelflaute (10 s); Lichterketten (30 s) → Reserve 1; Gänsebraten (52 s) → Reserve 2; Wind zurück (76 s) → Reserven antippen = aus, ggf. abregeln (Reserven im Süden entlasten Nord-Süd-Leitungen).
+  - Prüfwerkzeug (scratch): lt.js – nichts tun / Bot / fauler Bot pro Ereignis; Ziel: jedes Ereignis verlangt Reaktion (Blackout oder deutlich weniger Sterne).
 - Physik geprüft: Knoten- und Maschenregel (Kirchhoff) exakt erfüllt. Neue Event-Typen: kraftwerk (Ausfall), blitz, wartung (Leitung kehrt danach in vorigen Zustand zurück).
 - Kosten-Skala: 1 s Spielzeit = 1 min Netzbetrieb (RULES.TIME_SCALE).
 - Etappe 3 (Feinschliff) begonnen: Level-Intros, Blackout-Abdunkeln, Sterne-Animation, kompaktes HUD. Sterne L2/L3 zählen auch Zeit über 100 % (sonst lohnt sich Fahren am Limit).

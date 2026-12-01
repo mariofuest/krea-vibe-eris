@@ -283,27 +283,33 @@ const LEVELS = [
     id: 2,
     name: 'Frische Brise',
     intro: 'Alle Leitungen an. Der Wetterbericht sagt: windig. Sehr windig.',
-    duration: 150,
+    duration: 100,
     actions: ['toggle', 'redispatch'],
     gens: { 'HH-coal': { pmin: 0 } },   // Hamburg darf ganz runter
     off: [],
     hidden: UMWEG,
     locked: ['NSW-HH', 'STU-MUC', 'HAN-LEI'],   // Baustelle
-    wind: [[0, 0.5], [150, 0.55]],
-    load: [[0, 1.0], [150, 1.05]],
+    wind: [[0, 0.5], [100, 0.5]],
+    load: [[0, 1.0], [100, 1.03]],
+    // Ein Sturmtag: kommt, Wartung mittendrin, Böen, zieht ab (per Bot-Test abgestimmt: jedes Ereignis verlangt eine Reaktion)
     events: [
-      { t: 30, type: 'starkwind', mult: 1.6, ramp: 10, warn: 'Wetterdienst: Sturmtief im Anmarsch' },
+      { t: 12, type: 'starkwind', mult: 1.6, ramp: 6, warnLead: 4, warn: 'Wetterdienst: Sturmtief im Anmarsch' },
+      { t: 34, type: 'wartung', line: 'FRA-STU', dur: 20, warnLead: 5, tipAtWarn: true,
+        warn: 'Netzbetrieb: Frankfurt–Stuttgart geht gleich in die Wartung' },
+      { t: 56, type: 'wind', mult: 1.2, ramp: 5, warnLead: 4, warn: 'Wetterdienst: Orkanböen erreichen die Küste' },
+      { t: 78, type: 'wind', mult: 0.55, ramp: 6, warnLead: 4, tip: 'sturmab', tipDelay: 6,
+        warn: 'Wetterdienst: Das Sturmtief zieht ab' },
     ],
     tips: [{ t: 1.5, id: 'kupferplatte', target: { node: 'STU' } }],
     stars: [
-      { metric: 'cost', label: 'Kosten', unit: '€', thresholds: [100000, 200000] },
+      { metric: 'cost', label: 'Kosten', unit: '€', thresholds: [55000, 90000] },
       { metric: 'overTime', label: 'Zeit über 100 %', unit: 's', thresholds: [8, 25] },
     ],
   },
   {
     id: 3,
     name: 'Der Umweg',
-    duration: 160,
+    duration: 100,
     actions: ['toggle', 'redispatch', 'curtail', 'umweg'],
     off: UMWEG,
     hidden: [],
@@ -311,16 +317,21 @@ const LEVELS = [
     gens: { 'HH-coal': { pmax: 300, pmin: 200 }, 'RUH-coal': { pmin: 1300 }, 'LEI-lig': { pmin: 1100 } },   // Kohle fast am Minimum
     lines: { 'HH-LEI': { cap: 2400 }, 'HAN-RUH': { cap: 900 }, 'LEI-MUC': { cap: 1150 } },   // "frisch verstärkt"
     intro: 'Hamburg–Leipzig wurde gerade verstärkt. Der Engpass ist trotzdem nur umgezogen.',
-    wind: [[0, 0.65], [160, 0.7]],
-    load: [[0, 1.1], [160, 1.15]],
+    wind: [[0, 0.65], [100, 0.65]],
+    load: [[0, 1.1], [100, 1.13]],
+    // Sturm → Umweg; Wartung → verschieben; Phasenschieber → abregeln; Wind lässt nach → zurücknehmen
     events: [
-      { t: 20, type: 'starkwind', mult: 1.75, ramp: 10, warn: 'Wetterdienst: Orkanböen über der Nordsee' },
-      { t: 120, type: 'phasenschieber', warn: 'Funkspruch aus Warschau und Prag: „Wir müssen reden.“' },
+      { t: 10, type: 'starkwind', mult: 1.75, ramp: 6, warnLead: 4, warn: 'Wetterdienst: Orkanböen über der Nordsee' },
+      { t: 32, type: 'wartung', line: 'LEI-FRA', dur: 20, warnLead: 5,
+        warn: 'Netzbetrieb: Leipzig–Frankfurt geht gleich in die Wartung' },
+      { t: 54, type: 'phasenschieber', warnLead: 4, warn: 'Funkspruch aus Warschau und Prag: „Wir müssen reden.“' },
+      { t: 76, type: 'wind', mult: 0.6, ramp: 6, warnLead: 4, tip: 'sturmab', tipDelay: 6,
+        warn: 'Wetterdienst: Der Sturm lässt nach' },
     ],
     tips: [],
     stars: [
-      { metric: 'cost', label: 'Kosten', unit: '€', thresholds: [300000, 480000] },
-      { metric: 'co2', label: 'CO₂', unit: 't', thresholds: [750, 1200] },
+      { metric: 'cost', label: 'Kosten', unit: '€', thresholds: [140000, 220000] },
+      { metric: 'co2', label: 'CO₂', unit: 't', thresholds: [380, 600] },
       { metric: 'overTime', label: 'Zeit über 100 %', unit: 's', thresholds: [8, 25] },
     ],
   },
@@ -328,22 +339,27 @@ const LEVELS = [
     id: 4,
     name: 'Heiligabend',
     intro: '24. Dezember. Was soll schon passieren?',
-    duration: 160,
+    duration: 100,
     actions: ['toggle', 'redispatch', 'curtail', 'reserve'],
     off: [],
     hidden: UMWEG,
     locked: ['NSW-HH'],
-    wind: [[0, 0.45], [160, 0.45]],
-    load: [[0, 0.95], [70, 1.0], [160, 1.0]],
+    wind: [[0, 0.45], [100, 0.45]],
+    load: [[0, 0.95], [100, 0.98]],
+    // Dunkelflaute → Lichterketten (Reserve 1) → Gänsebraten (Reserve 2) → Wind zurück (Reserven aus, ggf. abregeln)
     events: [
-      { t: 12, type: 'dunkelflaute', mult: 0.05, ramp: 12, warn: 'Wetterdienst: Hochdrucklage, windstill' },
-      { t: 85, type: 'gaensebraten', dur: 30, ramp: 12, warnLead: 8, tipAtWarn: true, add: { STU: 350, MUC: 350, FRA: 250, RUH: 250 },
-        warn: '11:00 Uhr: Millionen Backöfen werden vorgeheizt' },
+      { t: 10, type: 'dunkelflaute', mult: 0.05, ramp: 8, warnLead: 4, warn: 'Wetterdienst: Hochdrucklage, windstill' },
+      { t: 30, type: 'last', add: { STU: 90, MUC: 90, FRA: 60, RUH: 60 }, ramp: 5, warnLead: 5,
+        warn: 'Nachmittag: Lichterketten, Glühwein, Bratäpfel – die Last steigt' },
+      { t: 52, type: 'gaensebraten', dur: 16, ramp: 5, warnLead: 7, tipAtWarn: true, add: { STU: 360, MUC: 360, FRA: 240, RUH: 240 },
+        warn: '17:00 Uhr: Millionen Backöfen werden vorgeheizt' },
+      { t: 76, type: 'wind', mult: 32, ramp: 6, warnLead: 4, tip: 'reserveaus', tipDelay: 2,
+        warn: 'Wetterdienst: Pünktlich zur Bescherung kommt der Wind zurück' },
     ],
-    tips: [{ t: 26, id: 'reserve', target: { reserve: true } }],
+    tips: [{ t: 20, id: 'reserve', target: { reserve: true } }],
     stars: [
       { metric: 'lolMWh', label: 'Loss of Load', unit: 'MWh', thresholds: [1, 20] },
-      { metric: 'cost', label: 'Kosten', unit: '€', thresholds: [235000, 400000] },
+      { metric: 'cost', label: 'Kosten', unit: '€', thresholds: [130000, 200000] },
     ],
   },
 ];
@@ -657,8 +673,12 @@ const TIPS = {
                  how: 'Der Umweg ist für den Rest der Schicht zu. Die Flüsse springen zurück nach Deutschland.' },
   dunkelflaute:{ title: 'Dunkelflaute', text: 'Kein Wind, keine Sonne. Deutschland hat dafür ein schönes Wort, aber leider keinen Strom.' },
   gaensebraten:{ title: 'Gänsebratenspitze', text: 'Weihnachten, 11 Uhr: Millionen Backöfen heizen gleichzeitig vor. Das Netz ist der einzige Gast, der beim Festessen nicht entspannt ist.' },
+  sturmab:     { title: 'Sturm vorbei', text: 'Der Wind lässt nach. Jede Megawattstunde Redispatch oder Abregelung kostet weiter Geld – auch wenn sie keiner mehr braucht.',
+                 how: 'Nimm Maßnahmen zurück: vom Gaskraftwerk zur Kohle ziehen, Windpark lange drücken.' },
+  reserveaus:  { title: 'Reserve abschalten', text: 'Die Spitze ist vorbei, der Wind ist zurück. Alte Kraftwerke im Leerlauf sind wie ein Taxi mit laufendem Taxameter.',
+                 how: 'Tippe auf ein laufendes Reservekraftwerk, um es abzuschalten. Aber Achtung: Im Süden entlastet es auch die Leitungen.' },
   reserve:     { title: 'Reserve-Gas', text: 'Alte Kraftwerke, die eigentlich in Rente sind. Teuer, dreckig, langsam beim Aufstehen – aber da, wenn\'s brennt.',
-                 how: 'Halte ein Reservekraftwerk gedrückt, bis der Ring voll ist. Ab dann läuft es – und kostet. Zu früh ist teuer, zu spät ist dunkel.' },
+                 how: 'Halte ein Reservekraftwerk gedrückt, bis der Ring voll ist. Ab dann läuft es – und kostet. Antippen schaltet es wieder ab.' },
 };
 // Werkzeugleiste: was man im Level tun kann
 const TOOL_TEXT = {
@@ -666,7 +686,7 @@ const TOOL_TEXT = {
   redispatch: '✋ Kohle → Gas ziehen',
   curtail: '💨 Windpark antippen: abregeln',
   umweg: '🌍 Umweg-Leitung antippen',
-  reserve: '🔥 Reserve gedrückt halten',
+  reserve: '🔥 Reserve halten: an · tippen: aus',
 };
 // Welche Pop-outs gehören zu welcher Aktion (erscheinen beim ersten Engpass)
 const ACTION_TIPS = { toggle: 'zuschalten', redispatch: 'redispatch', umweg: 'umweg', curtail: 'abregeln' };
@@ -1563,7 +1583,7 @@ svg.addEventListener('pointerdown', e => {
   const p = toSvg(e), r = nodeRadius();
   const res = has('reserve') && reserveAt(p, r + 1);
   if (res) {
-    if (genById(sim, res).started) return showToast('Läuft schon. Kostet schon.');
+    if (genById(sim, res).started) { noteAction(); genById(sim, res).started = false; solve(sim); return showToast('Reserve abgeschaltet – spart Geld.'); }
     input.reserve = { id: res, heat: 0 };
     try { svg.setPointerCapture(e.pointerId); } catch (err) { /* egal */ }
     return;
